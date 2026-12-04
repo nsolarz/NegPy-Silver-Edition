@@ -1,75 +1,68 @@
 <div align="center">
-  <img src="media/icons/icon.svg" width="96" height="96" alt="NegPy Logo"><h1>NegPy Silver Edition</h1>
+  <img src="media/icons/icon.svg" width="96" height="96" alt="NegPy Silver Edition logo"><h1>NegPy Silver Edition</h1>
 
-  [![CI](https://github.com/marcinz606/NegPy/actions/workflows/ci.yml/badge.svg)](https://github.com/marcinz606/NegPy/actions/workflows/ci.yml)
-  [![Release](https://img.shields.io/github/v/release/marcinz606/NegPy)](https://github.com/marcinz606/NegPy/releases)
-  [![Downloads](https://img.shields.io/github/downloads/marcinz606/NegPy/total)](https://github.com/marcinz606/NegPy/releases)
   [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-
   [![Platform](https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows-lightgrey)](#getting-started)
-  [![Film](https://img.shields.io/badge/film-C41%20%7C%20B%26W%20%7C%20E6-red?logo=googlephotos&logoColor=white)](docs/PIPELINE.md)
-  [![Languages](https://img.shields.io/badge/languages-EN%20%7C%20日本語%20%7C%20한국어%20%7C%20中文%20%7C%20DE%20%7C%20VI%20%7C%20NB%20%7C%20IT-informational)](docs/USER_GUIDE.md)
+  [![Film](https://img.shields.io/badge/film-B%26W%20negative-lightgrey?logo=googlephotos&logoColor=white)](#how-it-differs-from-negpy)
+  [![Based on NegPy](https://img.shields.io/badge/based%20on-NegPy-red)](https://github.com/marcinz606/NegPy)
 
   [![Python](https://img.shields.io/badge/python-3.13%2B-blue)](pyproject.toml)
   [![Rust](https://img.shields.io/badge/rust-negpy__core-orange?logo=rust)](negpy_core)
   [![GPU](https://img.shields.io/badge/GPU-WebGPU-005A9C)](docs/PIPELINE.md)
   [![Qt](https://img.shields.io/badge/UI-PyQt6-41CD52?logo=qt&logoColor=white)](https://www.riverbankcomputing.com/software/pyqt/)
-  [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
-  [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-
-  [![Stars](https://img.shields.io/github/stars/marcinz606/NegPy?style=flat&logo=github)](https://github.com/marcinz606/NegPy/stargazers)
-  [![Contributors](https://img.shields.io/github/contributors/marcinz606/NegPy)](https://github.com/marcinz606/NegPy/graphs/contributors)
-  [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/JySNzUWgwy)
 </div>
 
-> **NegPy Silver Edition** is a black and white only fork of [NegPy](https://github.com/marcinz606/NegPy) by Marcin Zawalski and its contributors, modified to convert B&W negatives only. Every frame is processed as a B&W Negative, and the color negative and slide controls are hidden. The upstream color code stays in the tree so upstream fixes can keep being merged; the fork's switches live in `negpy/edition.py`. Like NegPy, it is licensed under the GPL-3.0, and the third-party credits in [NOTICE.md](NOTICE.md) still apply. The text below is upstream's README.
-
-NegPy turns scans of film negatives and slides into finished pictures. I wrote it because I wanted a tool made for film scans that does more than invert them. It models film and photographic paper, and adds the conveniences of a lab scanner. It runs on Linux, macOS and Windows. 
+NegPy Silver Edition turns scans of black and white negatives into finished prints. It is a fork of [NegPy](https://github.com/marcinz606/NegPy) by Marcin Zawalski, cut down to one job: B&W negative conversion. Every frame is printed as a B&W negative on a modelled darkroom paper, and the color negative and slide controls are gone from the interface. It runs on Linux, macOS and Windows.
 
 ![NegPy main window](docs/media/0680.webp)
 
-The [User Guide](docs/USER_GUIDE.md) covers every panel and control (the ⓘ on each panel opens it in the app). [PIPELINE.md](docs/PIPELINE.md) explains the math.
+The [User Guide](docs/USER_GUIDE.md) and [PIPELINE.md](docs/PIPELINE.md) are NegPy's own. They still describe the color and slide modes, which this edition does not show. Everything they say about B&W Negative applies here.
 
-## Languages
+## How it differs from NegPy
 
-The desktop interface supports English, Simplified Chinese (简体中文), Japanese (日本語), Korean (한국어), German (Deutsch), Vietnamese (Tiếng Việt), Norwegian Bokmål (Norsk bokmål) and Italian (Italiano). The panel guides are translated into all of them except Vietnamese. Choose a language in **Preferences → Interface → Language**, then restart NegPy. **System Default** follows your system language and uses English for unsupported languages. Missing panel translations fall back to English. Italian also has a [README](README.it.md) and [translated docs](docs/it/). See [CONTRIBUTING.md](CONTRIBUTING.md#translations) to update or add a translation.
+* **B&W only.** Every frame, new or old, opens as a B&W Negative. Edits, presets and roll defaults saved in a color or slide mode are read as B&W. The film mode switch is hidden.
+* **Color scans of B&W film still work.** Detection still notices when a scan was captured in color, and the Filter row (Wratten filters on a panchromatic film) uses it to mix the channels into one density.
+* **Color-only controls are hidden.** Orange mask removal, color filtration, Cast Removal, crosstalk, Fade Restoration, Dye Separation, chroma denoise and the color print stocks do not appear.
+* **Its own data folder.** Edits, settings and presets live in `Documents/NegPy Silver Edition`, separate from NegPy's. You can install both, and this edition never rewrites edits saved by NegPy.
+* **Its own app.** On macOS it installs as *NegPy Silver Edition.app* with its own bundle id, beside NegPy.app. The updater checks this repository's releases, never NegPy's.
+* **Soft fork.** NegPy's color code stays in the tree, switched off, so upstream fixes keep merging cleanly. All of the fork's switches are in [`negpy/edition.py`](negpy/edition.py).
 
 ## Features
 
 ### Conversion
 
-* The orange mask is removed from each channel's own sensitometry: no camera profiles, no border color picking.
 * The print is built in density space on an H&D curve (toe, straight section, shoulder) and graded in ISO-R points like darkroom paper.
+* Split Grade and Zone Density shape shadows and highlights separately.
 * Auto Density and Auto Grade meter each frame to adjustable targets.
-* Paper profiles from Ilford, Kodak, Foma and Fuji datasheets.
-* Color negative, B&W and slide modes. Slides open as captured, with optional Auto Density and Auto Grade for faded film and HDR merging of bracketed exposures.
+* B&W paper profiles from Ilford (Multigrade RC, Multigrade FB Classic), Foma (Fomatone MG Classic, Fomabrom Variant) and Kodak (Polymax II RC, Polycontrast IV RC) datasheets, plus a neutral *Digital* curve.
 
 ### Rolls
 
 * The library is a list of rolls: imported folders, or virtual rolls built from any frames.
-* Roll-wide defaults for film mode, crop, calibration, metering, raw decode, lens and metadata, with per-frame overrides.
+* Roll-wide defaults for crop, calibration, metering, raw decode, lens and metadata, with per-frame overrides.
 * Roll Analysis gives every frame of a roll, or of a scene within it, the same baseline.
 * Keep/reject triage, half-frame splitting, stitching, and search by metadata or (opt-in) content.
 
 ### Capture
 
 * Film scanners: Plustek OpticFilm 8200i SE, 8200i, 8100 V2, 8300i SE, 7600i v1 and 7600i v2 over USB, Nikon Coolscan, Reflecta, Pacific Image, and anything SANE supports.
-* Tethered camera scanning (macOS and Linux), including narrowband RGB captures with a [Scanlight](https://github.com/jackw01/scanlight) and a sub-pixel Trichrome merge ([guide](docs/CAMERA_SCANNING.md)).
-* Flat-field correction, sensor calibration for narrowband light, and lens correction read from the file.
+* Tethered camera scanning (macOS and Linux) ([guide](docs/CAMERA_SCANNING.md)).
+* Flat-field correction and lens correction read from the file.
 * Camera RAWs, TIFF, DNG, JPEG XL and scanner formats such as Pakon, Coolscan NEF, Flextight FFF and Noritsu.
 
-### Editing
+### Darkroom
 
 * Dodge and burn with polygon, oval and card-edge masks, each with its own strength, feather, contrast grade and tone limit.
-* Dust, hair and scratch removal: automatic, from the IR channel or painted, keeping the film grain.
+* Chemical toning: selenium, sepia, gold, iron blue, copper and vanadium, plus split toning.
+* Alternative processes: lith, cyanotype and Sabattier.
 * Darkroom tools: test strips, ring-around, step wedge, zone overlay, spot densitometer and zone placement.
 * Contrast mask, tilt and swing, edge burn, filed carrier and print mats.
-* Lith, cyanotype and toners for B&W.
+* Dust, hair and scratch removal, automatic or painted, keeping the film grain. (IR dust removal does not work on silver film, which blocks infrared.)
 * GPU rendering through wgpu (Vulkan, Metal or DX12), and a multi-core CPU path in Rust that gives the same result.
 
 ### Output
 
-* ICC color management, monitor profile detection and soft proofing.
+* ICC color management, monitor profile detection and soft proofing, including a Gray Gamma 2.2 greyscale profile.
 * Export to JPEG, TIFF, PNG, WebP and JPEG XL, with borders, presets, contact sheets and [filename templates](docs/TEMPLATING.md).
 * A flat 16-bit TIFF master for other editors, or a linear export that skips the pipeline.
 * Gear and capture metadata written to EXIF and XMP.
@@ -81,15 +74,26 @@ The desktop interface supports English, Simplified Chinese (简体中文), Japan
 * Undo history and named work prints survive a restart.
 * [Keyboard shortcuts](docs/KEYBOARD.md) can be remapped.
 
+## Languages
+
+The interface is NegPy's, translated into English, Simplified Chinese, Japanese, Korean, German, Vietnamese, Norwegian Bokmål and Italian. Choose one in **Preferences → Interface → Language**, then restart. The fork's own additions, such as the About box note, are in English only. [README.it.md](README.it.md) is NegPy's Italian README and does not describe this edition.
+
 ## Getting started
 
-The recommended way is to run NegPy from source: you get each fix as soon as it is on `main`, and your system shows no warning for an unsigned app. [CONTRIBUTING.md](CONTRIBUTING.md#development-setup) has the steps: install `uv` and `rustup`, then run `make install` and `make run`.
+Run it from source: [CONTRIBUTING.md](CONTRIBUTING.md#development-setup) has the steps. Install `uv` and `rustup`, then run `make install` and `make run`.
 
-You can also download the build for your OS from the [Releases page](https://github.com/marcinz606/NegPy/releases). When a new version is out, a dot shows on the ⋯ menu, and **Update to vX.Y.Z…** in its Help menu installs it. The builds are not signed, so expect a warning on first run.
+```bash
+git clone https://github.com/nsolarz/NegPy-Silver-Edition.git
+cd NegPy-Silver-Edition
+make install
+make run
+```
+
+Builds, when published, are on this repository's [Releases page](https://github.com/nsolarz/NegPy-Silver-Edition/releases). They are not signed, so expect a warning on first run.
 
 ### Linux
 
-Make the `.AppImage` executable with `chmod +x` and run it.
+Make the `.AppImage` executable with `chmod +x` and run it. Linux packages still carry the name *NegPy*.
 
 Optional, for SANE and camera scanning:
 ```
@@ -97,25 +101,10 @@ sudo apt install libsane        # Debian/Ubuntu
 sudo pacman -S sane libgphoto2  # Arch
 ```
 
-### Nix
-
-```bash
-nix run github:marcinz606/NegPy
-```
-Or add it as a flake input:
-```nix
-{
-  inputs.negpy.url = "github:marcinz606/NegPy";
-  outputs = { self, nixpkgs, negpy, ... }: {
-    # negpy.packages.<system>.default
-  };
-}
-```
-
 ### macOS
 
-1. Open the `.dmg` and drag NegPy to `/Applications`.
-2. Run `xattr -cr /Applications/NegPy.app` in Terminal.
+1. Open the `.dmg` and drag *NegPy Silver Edition* to `/Applications`.
+2. Run `xattr -cr "/Applications/NegPy Silver Edition.app"` in Terminal, or right-click the app and choose **Open** the first time.
 3. Launch it.
 
 Optional, for SANE and camera scanning ([Homebrew](https://brew.sh/)):
@@ -123,17 +112,22 @@ Optional, for SANE and camera scanning ([Homebrew](https://brew.sh/)):
 brew install sane-backends libgphoto2
 ```
 
-To build the DMG, set `NEGPY_MACOS_ARCH=x86_64` (Intel) or `NEGPY_MACOS_ARCH=arm64` (Apple Silicon).
+To build the DMG yourself on a Mac:
+```bash
+CFLAGS="-I$(brew --prefix)/include" LDFLAGS="-L$(brew --prefix)/lib" uv sync --all-groups
+NEGPY_MACOS_ARCH=arm64 uv run python build.py   # or x86_64 for Intel
+```
+The DMG lands in `dist/`. `VERSION` must hold a valid Python version, such as `0.71.1` or `0.71.1+silver.1`, when you run `uv sync`.
 
 ### Windows
 
-Run the installer past the warnings.
+Run the installer past the warnings. The Windows installer still carries the name *NegPy*.
 
 Plustek OpticFilm scanners need the WinUSB driver, installed with [Zadig](https://zadig.akeo.ie/) in place of the SilverFast driver. See [PLUSTEK_WINDOWS.md](docs/PLUSTEK_WINDOWS.md). Camera scanning is not available on Windows.
 
 ## Data location
 
-Everything is in `Documents/NegPy`. On Windows, if that folder is blocked, NegPy asks for another and suggests Local AppData. `NEGPY_USER_DIR` overrides both.
+Everything is in `Documents/NegPy Silver Edition`, separate from NegPy's `Documents/NegPy`. On Windows, if that folder is blocked, the app asks for another and suggests Local AppData. `NEGPY_USER_DIR` overrides both.
 
 * `edits.db`: your edits.
 * `settings.db`: app settings.
@@ -144,7 +138,7 @@ Everything is in `Documents/NegPy`. On Windows, if that folder is blocked, NegPy
 
 ## Troubleshooting
 
-If NegPy crashes on startup or renders wrong, edit `override.toml` (written on first run). Most `[performance]` values are also in Preferences (`Ctrl + ,`), but the file wins.
+If NegPy Silver Edition crashes on startup or renders wrong, edit `override.toml` (written on first run). Most `[performance]` values are also in Preferences (`Ctrl + ,`), but the file wins.
 
 ```toml
 [rendering]
@@ -183,16 +177,18 @@ level = "info"
 
 ## More
 
-* [Roadmap](docs/ROADMAP.md)
-* [Changelog](docs/CHANGELOG.md)
+* [Upstream roadmap](docs/ROADMAP.md)
+* [Upstream changelog](docs/CHANGELOG.md)
 * [Contributing](CONTRIBUTING.md)
 
 ## License
 
-[GPL-3](LICENSE).
+[GPL-3](LICENSE), the same as NegPy.
 
-## Support
+## Credits
 
-If you like NegPy, buy me a roll of film so I have more test data :)
+NegPy Silver Edition is built on [NegPy](https://github.com/marcinz606/NegPy) by Marcin Zawalski and its contributors. All of the conversion engine, darkroom tools, scanner support and UI are theirs. This fork only locks the app to black and white and renames it. Third-party credits are in [NOTICE.md](NOTICE.md).
+
+If you like NegPy, you can buy its author a roll of film:
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/marcinzawalski)

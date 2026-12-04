@@ -35,6 +35,7 @@ from negpy.desktop.view.widgets.sliders import CompactSlider
 from negpy.features.exposure.models import EXPOSURE_CONSTANTS
 from negpy.features.hdr.logic import output_scale
 from negpy.features.hdr.models import ANCHOR_EV_UNSET, hdr_active
+from negpy.edition import bw_only
 from negpy.features.process.models import SOURCE_ENCODING_LABELS, ProcessMode, SourceEncoding, invalidate_local_bounds
 from negpy.infrastructure.loaders.constants import SUPPORTED_TIFF_EXTENSIONS
 
@@ -135,6 +136,8 @@ class ProcessSidebar(BaseSidebar):
         for i, (*_rest, tip) in enumerate(_MODES):
             self.mode_btn.set_choice_tooltip(i, tip)
         mode_row.addWidget(self.mode_btn, 1)
+        # B&W fork: one film mode, so its bar is hidden.
+        self.mode_btn.setVisible(not bw_only())
 
         # Lives beside Film Mode, not inside Normalization: whether the source is
         # already a finished positive is a fact about the file, not a Normalization

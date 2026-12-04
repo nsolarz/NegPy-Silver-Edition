@@ -3,6 +3,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Optional
 
 from negpy.domain.migrations import CROSSTALK_PROFILE_RENAMES
+from negpy.edition import bw_only
 from negpy.kernel.system.i18n import mark, tr
 from negpy.features.exposure.models import EXPOSURE_CONSTANTS, ExposureConfig
 from negpy.features.lab.models import LabConfig
@@ -24,7 +25,7 @@ class ProcessMode(StrEnum):
         the pipeline reads `if BW / elif E6 / else` — so a corrupt saved value stays
         non-fatal here rather than raising on load.
         """
-        return _LEGACY_MODES.get(str(value), cls.C41)
+        return _LEGACY_MODES.get(str(value), cls.BW if bw_only() else cls.C41)
 
 
 _LEGACY_MODES = {"C41": ProcessMode.C41, "B&W": ProcessMode.BW, "E-6": ProcessMode.E6}
@@ -297,6 +298,9 @@ class ProcessConfig:
         # Not a MIGRATIONS entry: the old mode names also reach us from sticky settings
         # and asset dicts, not only a loaded flat config, so this runs on every build.
         object.__setattr__(self, "process_mode", ProcessMode(self.process_mode))
+        if bw_only():
+            # B&W fork: a color or slide mode from an old edit, preset or roll default reads as B&W.
+            object.__setattr__(self, "process_mode", ProcessMode.BW)
         object.__setattr__(self, "source_encoding", SourceEncoding(self.source_encoding))
         object.__setattr__(self, "sensor_unmix", SensorUnmix(self.sensor_unmix))
         # Same reach for renamed crosstalk profiles: roll defaults overlay this field
@@ -369,7 +373,7 @@ def with_process_mode(config: "WorkspaceConfig", mode: str) -> "WorkspaceConfig"
     goes through here. The same mode returns *config* unchanged, since the default rewrites
     would read a slide's deliberate negative-default value as untouched."""
     proc, exp = config.process, config.exposure
-    mode = ProcessMode(mode)
+    mode = ProcessMode.BW if bw_only() else ProcessMode(mode)
     if mode == proc.process_mode:
         return config
     exp = replace(

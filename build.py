@@ -7,8 +7,6 @@ import subprocess
 
 import PyInstaller.__main__
 
-# Define the application name
-APP_NAME = "NegPy"
 
 # Read version
 VERSION = "dev"
@@ -25,6 +23,12 @@ is_windows = system == "Windows"
 is_macos = system == "Darwin"
 is_linux = system == "Linux"
 
+# Define the application name. NegPy Silver Edition: on macOS the app gets its own name
+# and bundle id, so it installs beside upstream NegPy instead of replacing it. Windows
+# and Linux keep "NegPy" for now, since installer.nsi and NegPy.desktop name it too.
+APP_NAME = "NegPy Silver Edition" if is_macos else "NegPy"
+MACOS_BUNDLE_ID = "io.github.nsolarz.negpy-silver-edition"
+
 
 def get_macos_target_arch():
     """Return the macOS target architecture for packaging."""
@@ -35,6 +39,7 @@ def get_macos_target_arch():
 params = [
     ENTRY_POINT,
     f"--name={APP_NAME}",
+    *([f"--osx-bundle-identifier={MACOS_BUNDLE_ID}"] if is_macos else []),
     "--onedir",
     "--windowed",  # GUI app, no console
     "--clean",

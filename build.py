@@ -117,6 +117,8 @@ params = [
     "--add-data=media:media",
     "--add-data=crosstalk:crosstalk",
     "--add-data=gear:gear",
+    # NegPy Silver Edition: presets that ship with the app (seed_bundled_presets).
+    "--add-data=presets:presets",
     "--add-data=VERSION:.",
     # The panel guides (section_help_dialog.py) render slices of it at runtime.
     "--add-data=docs/USER_GUIDE.md:docs",

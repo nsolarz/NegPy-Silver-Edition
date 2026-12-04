@@ -1,0 +1,16 @@
+{
+    "auto_exposure": true,
+    "auto_normalize_contrast": true,
+    "paper_profile": "kodak_polymax_ii",
+    "grade": 80,
+    "toe": -0.3,
+    "midtone_gamma": 0.15,
+    "shadow_grade": -12,
+    "vignette_stops": 0.2,
+    "vignette_size": 0.6,
+    "vignette_roundness": 0.6,
+    "sharpen": 0.35,
+    "paper_black": true,
+    "highlight_grade": -8,
+    "__notes": "Punchy Tri-X street prints: about grade 3.5, harder shadows and highlights, firm blacks and a light edge burn. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
+}

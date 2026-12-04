@@ -1,0 +1,13 @@
+{
+    "auto_exposure": true,
+    "auto_normalize_contrast": true,
+    "paper_profile": "ilford_mg_rc",
+    "grade": 110,
+    "density": 0.7,
+    "preflash": 0.15,
+    "shoulder": 0.2,
+    "toe": -0.1,
+    "highlight_density": -0.1,
+    "paper_dmin": true,
+    "__notes": "Bright, airy West Coast light: a light print at normal contrast, with preflash and a soft shoulder so bright skies keep their detail. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
+}

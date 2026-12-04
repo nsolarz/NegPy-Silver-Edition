@@ -3,6 +3,7 @@ import json
 import os
 from typing import List, Dict, Any, Optional
 from negpy.kernel.system.config import APP_CONFIG
+from negpy.kernel.system.paths import get_resource_path
 
 # Preset-level data that is not a config field. Reserved keys are stripped before a preset
 # reaches WorkspaceConfig.from_flat_dict, which would otherwise warn about them as unknown.
@@ -124,3 +125,54 @@ class MetadataPresets(Presets):
     preset list stays a list of looks."""
 
     _SUBDIR = "metadata"
+
+
+# B&W fork: presets that ship with the app, in the repository's presets/ folder. They are
+# copied into the user's presets folder once, so they show in the Presets list and can be
+# edited, renamed or deleted like the user's own. The ledger records which ones were
+# copied, so a deleted preset stays deleted and a later release adds only its new ones.
+# Not a .json file, so list_presets never shows it as a preset.
+_BUNDLED_LEDGER = ".bundled_presets.ledger"
+
+
+def bundled_presets_dir() -> str:
+    return get_resource_path("presets")
+
+
+def seed_bundled_presets(source_dir: Optional[str] = None, target_dir: Optional[str] = None) -> List[str]:
+    """Copy each bundled preset not seeded before into the presets folder, never over a
+    preset of the same name. Returns the names copied."""
+    source_dir = source_dir or bundled_presets_dir()
+    target_dir = target_dir or APP_CONFIG.presets_dir
+    if not os.path.isdir(source_dir):
+        return []
+    ledger_path = os.path.join(target_dir, _BUNDLED_LEDGER)
+    try:
+        with open(ledger_path, "r") as f_in:
+            seeded = set(json.load(f_in))
+    except (OSError, ValueError, TypeError):
+        seeded = set()
+    os.makedirs(target_dir, exist_ok=True)
+    existing = {f.casefold() for f in os.listdir(target_dir)}
+    copied: List[str] = []
+    for fname in sorted(os.listdir(source_dir)):
+        if not fname.endswith(".json") or fname in seeded:
+            continue
+        seeded.add(fname)
+        if fname.casefold() in existing:
+            continue
+        try:
+            with open(os.path.join(source_dir, fname), "r") as f_in:
+                data = json.load(f_in)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        tmp = os.path.join(target_dir, fname + ".tmp")
+        with open(tmp, "w") as f_out:
+            json.dump(data, f_out, indent=4)
+        os.replace(tmp, os.path.join(target_dir, fname))
+        copied.append(fname[:-5])
+    with open(ledger_path, "w") as f_out:
+        json.dump(sorted(seeded), f_out, indent=4)
+    return copied

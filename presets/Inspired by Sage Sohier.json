@@ -1,0 +1,15 @@
+{
+    "auto_exposure": true,
+    "auto_normalize_contrast": true,
+    "paper_profile": "foma_fomabrom",
+    "grade": 98,
+    "shadow_density": 0.18,
+    "shoulder": 0.2,
+    "selenium_strength": 0.7,
+    "vignette_stops": 0.45,
+    "vignette_size": 0.55,
+    "vignette_roundness": 0.5,
+    "paper_black": true,
+    "paper_dmin": true,
+    "__notes": "Deep, rich shadows around a bright, flash-lit subject on fiber paper: about grade 2.5, darker shadows, selenium-cool blacks and an edge burn. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
+}

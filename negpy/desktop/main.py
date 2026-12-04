@@ -1,5 +1,5 @@
 from negpy.kernel.system.i18n import configure, install_qt_translations, tr
-from negpy.edition import app_name
+from negpy.edition import app_name, bw_only
 import html
 import os
 import re
@@ -222,6 +222,14 @@ def _bootstrap_environment() -> None:
             raise UserDirectoryError(d, e) from e
     CrosstalkProfiles.ensure_user_dir()
     GearProfiles.ensure_user_dir()
+    if bw_only():
+        # B&W fork: the photographer-inspired presets that ship with the app.
+        from negpy.services.assets.presets import seed_bundled_presets
+
+        try:
+            seed_bundled_presets()
+        except OSError:
+            pass
 
 
 def _run_headless_render(launch, override_cfg) -> int:

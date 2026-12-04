@@ -1,0 +1,16 @@
+{
+    "auto_exposure": true,
+    "auto_normalize_contrast": true,
+    "paper_profile": "ilford_mg_rc",
+    "grade": 60,
+    "toe": -0.5,
+    "shoulder": -0.3,
+    "midtone_gamma": 0.2,
+    "shadow_density": 0.15,
+    "vignette_stops": 0.6,
+    "vignette_size": 0.5,
+    "vignette_roundness": 0.4,
+    "sharpen": 0.5,
+    "clahe_strength": 0.2,
+    "__notes": "Are, bure, boke: about grade 4.5 on glossy RC, crushed blacks, hard highlights, strong local contrast and a heavy edge burn. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
+}

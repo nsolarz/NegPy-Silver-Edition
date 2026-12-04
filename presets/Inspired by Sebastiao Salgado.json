@@ -1,0 +1,16 @@
+{
+    "auto_exposure": true,
+    "auto_normalize_contrast": true,
+    "paper_profile": "ilford_fb_classic",
+    "grade": 92,
+    "density": 1.15,
+    "shadow_density": 0.12,
+    "highlight_grade": -10,
+    "midtone_gamma": 0.1,
+    "selenium_strength": 0.5,
+    "vignette_stops": 0.6,
+    "vignette_size": 0.55,
+    "vignette_roundness": 0.3,
+    "paper_black": true,
+    "__notes": "Rich blacks and glowing highlights on fiber paper: a dense, dramatic print at about grade 3, darker shadows, harder highlights, a heavy edge burn and light selenium. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
+}

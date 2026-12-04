@@ -119,7 +119,7 @@
       };
     };
 
-    # icc/media/crosstalk/gear and VERSION live at the repo root, not inside the
+    # icc/media/crosstalk/gear/presets and VERSION live at the repo root, not inside the
     # negpy/ package tree, so setuptools never picks them up as package data.
     # get_resource_path() (negpy/kernel/system/paths.py) walks 3 levels up from
     # itself and expects to land in the site-packages dir these are copied into.
@@ -136,7 +136,7 @@
             site_packages="$out/${python.sitePackages}"
             # An editable install has no package tree here and reads these from the repo.
             if [ -d "$site_packages/negpy" ]; then
-              cp -r icc media crosstalk gear "$site_packages/"
+              cp -r icc media crosstalk gear presets "$site_packages/"
               cp -r negpy/features "$site_packages/negpy/"
               cp -r negpy/desktop/view/styles "$site_packages/negpy/desktop/view/"
               cp VERSION "$site_packages/"

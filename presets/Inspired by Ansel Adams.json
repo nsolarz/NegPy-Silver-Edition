@@ -3,13 +3,13 @@
     "auto_normalize_contrast": true,
     "paper_profile": "ilford_fb_classic",
     "grade": 100,
+    "density": 1.9,
     "toe": 0.15,
-    "shoulder": 0.15,
+    "shoulder": 0.3,
     "midtone_gamma": 0.1,
-    "selenium_strength": 0.9,
-    "clahe_strength": 0.1,
+    "clahe_strength": 0.2,
     "paper_black": true,
     "paper_dmin": true,
     "bw_filter": "red_25",
-    "__notes": "A full Zone System scale on glossy Multigrade fiber: about grade 2.5, separated shadows and textured whites, a red-filter sky on color scans, and strong selenium for cool, deep blacks. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
+    "__notes": "Low key and dense: most of the print in Zones III to V, highlights held well off paper white, smooth deep blacks, crisp local contrast and a red filter for darker skies. Tone and contrast only: no toning, vignette or grain. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
 }

@@ -95,3 +95,99 @@ def test_the_seeding_ledger_is_not_listed_as_a_preset(tmp_path, monkeypatch):
     seed_bundled_presets(target_dir=str(target))
     monkeypatch.setattr(APP_CONFIG, "presets_dir", str(target))
     assert sorted(Presets.list_presets()) == sorted(_NAMES)
+
+
+_NOT_TONAL = (
+    "selenium_strength",
+    "sepia_strength",
+    "gold_strength",
+    "blue_strength",
+    "copper_strength",
+    "vanadium_strength",
+    "shadow_tint_strength",
+    "highlight_tint_strength",
+    "vignette_stops",
+    "sharpen",
+    "glow_amount",
+    "halation_strength",
+)
+
+
+@pytest.mark.parametrize("name", _NAMES)
+def test_each_preset_is_tone_and_contrast_only(name):
+    fields = set(preset_fields(_load(name)))
+    assert not fields & set(_NOT_TONAL), fields & set(_NOT_TONAL)
+
+
+def _release(source, name, data):
+    source.mkdir(exist_ok=True)
+    (source / f"{name}.json").write_text(json.dumps(data))
+
+
+def test_a_revised_preset_replaces_an_unedited_copy(tmp_path):
+    source, target = tmp_path / "bundled", tmp_path / "presets"
+    _release(source, "A", {"grade": 100})
+    assert seed_bundled_presets(str(source), str(target)) == ["A"]
+    _release(source, "A", {"grade": 90})
+    assert seed_bundled_presets(str(source), str(target)) == ["A"]
+    assert json.loads((target / "A.json").read_text()) == {"grade": 90}
+    assert seed_bundled_presets(str(source), str(target)) == []
+
+
+def test_a_revised_preset_keeps_the_users_edits(tmp_path):
+    source, target = tmp_path / "bundled", tmp_path / "presets"
+    _release(source, "A", {"grade": 100})
+    seed_bundled_presets(str(source), str(target))
+    (target / "A.json").write_text('{"grade": 130}')
+    _release(source, "A", {"grade": 90})
+    assert seed_bundled_presets(str(source), str(target)) == []
+    assert json.loads((target / "A.json").read_text()) == {"grade": 130}
+
+
+def test_a_revised_preset_does_not_bring_back_a_deleted_one(tmp_path):
+    source, target = tmp_path / "bundled", tmp_path / "presets"
+    _release(source, "A", {"grade": 100})
+    seed_bundled_presets(str(source), str(target))
+    (target / "A.json").unlink()
+    _release(source, "A", {"grade": 90})
+    assert seed_bundled_presets(str(source), str(target)) == []
+    assert not (target / "A.json").exists()
+
+
+def test_a_revised_preset_never_replaces_a_users_own_same_name_preset(tmp_path):
+    source, target = tmp_path / "bundled", tmp_path / "presets"
+    target.mkdir()
+    (target / "A.json").write_text('{"grade": 140}')
+    _release(source, "A", {"grade": 100})
+    seed_bundled_presets(str(source), str(target))
+    _release(source, "A", {"grade": 90})
+    assert seed_bundled_presets(str(source), str(target)) == []
+    assert json.loads((target / "A.json").read_text()) == {"grade": 140}
+
+
+def test_an_unedited_copy_from_the_first_release_is_updated(tmp_path):
+    from negpy.services.assets import presets as presets_mod
+
+    target = tmp_path / "presets"
+    target.mkdir()
+    first = {"paper_profile": "ilford_mg_rc", "grade": 60}
+    edited = {"paper_profile": "ilford_mg_rc", "grade": 75}
+    (target / "Inspired by Daido Moriyama.json").write_text(json.dumps(first, indent=4))
+    (target / "Inspired by Henry Wessel.json").write_text(json.dumps(edited))
+    (target / ".bundled_presets.ledger").write_text(json.dumps(sorted(f"{n}.json" for n in _NAMES)))
+    legacy = dict(presets_mod._LEGACY_SEEDED_HASHES)
+    legacy["Inspired by Daido Moriyama.json"] = presets_mod._content_hash(first)
+    legacy["Inspired by Henry Wessel.json"] = presets_mod._content_hash({"paper_profile": "ilford_mg_rc", "grade": 110})
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(presets_mod, "_LEGACY_SEEDED_HASHES", legacy)
+        copied = seed_bundled_presets(target_dir=str(target))
+    assert copied == ["Inspired by Daido Moriyama"]
+    assert json.loads((target / "Inspired by Daido Moriyama.json").read_text()) == _load("Inspired by Daido Moriyama")
+    assert json.loads((target / "Inspired by Henry Wessel.json").read_text()) == edited
+
+
+def test_legacy_hashes_match_the_first_release(tmp_path):
+    """The recorded hashes are of the first release's files, which differ from today's."""
+    from negpy.services.assets.presets import _LEGACY_SEEDED_HASHES
+
+    assert set(_LEGACY_SEEDED_HASHES) == {f"{n}.json" for n in _NAMES}

@@ -2,12 +2,12 @@
     "auto_exposure": true,
     "auto_normalize_contrast": true,
     "paper_profile": "ilford_fb_classic",
-    "grade": 128,
+    "grade": 118,
+    "density": 1.35,
     "toe": 0.3,
-    "shoulder": 0.25,
+    "shoulder": 0.35,
     "midtone_gamma": -0.05,
-    "selenium_strength": 0.3,
     "paper_black": true,
     "paper_dmin": true,
-    "__notes": "Soft, supple grays on warm-neutral fiber paper: a soft grade (about 1), open shadows, gentle highlights and a touch of selenium. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
+    "__notes": "After the Atlanta trilogy (South Central, South East, Greater Atlanta): a quiet, slightly dark mid-low key with a long, gentle midtone scale, open shadows and soft whites printed well below paper white. Tone and contrast only: no toning, vignette or grain. An interpretation of the photographer's silver gelatin prints, not affiliated with or endorsed by them. Ships with NegPy Silver Edition."
 }

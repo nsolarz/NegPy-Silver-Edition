@@ -899,6 +899,13 @@ def resolve_autocrop_rect(
         return None
     if require_film_box and _detect_film_bounds(_normalize_detection_input(tmp, AUTOCROP_DETECT_RES)[0]) is None:
         return None
+    if geometry.autocrop_mode == AutocropMode.IMAGE:
+        # The same crop Crop All Frames gives this frame: holder, rebate and frame lines read alike.
+        from negpy.features.geometry.batch_autocrop import single_frame_crop
+
+        rect = single_frame_crop(tmp, rebate_trim=geometry.autocrop_rebate_trim)
+        if rect is not None:
+            return rect
     y1, y2, x1, x2 = get_autocrop_coords(
         tmp,
         offset_px=0,

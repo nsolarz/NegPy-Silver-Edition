@@ -257,6 +257,18 @@ def _no_box_evidence(
     )
 
 
+def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[float, float, float, float] | None:
+    """Auto Crop for one frame on its own, as a normalized (x1, y1, x2, y2) rect at the frame's
+    current angle: the same evidence and resolution Crop All Frames uses (holder trim, frame
+    lines, the nearest standard ratio of the picture), with the frame as a roll of one. None
+    when that finds no crop, so the caller can fall back to the plain detector."""
+    evidence = detect_crop_candidate("frame", image, target_ratio=AspectRatio.FREE, rebate_trim=rebate_trim, deskew=False)
+    crops = resolve_roll_crops([evidence])
+    if not crops or abs(crops[0].correction_angle) > 1e-4:
+        return None
+    return crops[0].crop_rect
+
+
 def _holder_box(image: ImageBuffer, detection: AutocropDetection) -> AutocropDetection | None:
     """*detection* given the holder's window as its film box, or None when the scan shows no
     holder window. A holder that covers everything outside the film hides the light bed the
@@ -284,8 +296,11 @@ def detect_crop_candidate(
     *,
     target_ratio: str = "3:2",
     rebate_trim: float = 1.0,
+    deskew: bool = True,
 ) -> CropEvidence:
     """Collect crop, deskew, and edge evidence for one transformed preview.
+
+    With *deskew* off the frame keeps its angle: single-frame Auto Crop sets only the crop.
 
     The caller must apply flat-field correction, coarse rotation, flips, existing
     fine rotation, and distortion first.  A portrait canvas takes no part in the roll,
@@ -297,7 +312,7 @@ def detect_crop_candidate(
         skew = _edge_fit(image)
         # The roll template cannot place this frame, but the single-frame detector reads it
         # like any other. Abstaining would leave batch worse than Auto on the same frame.
-        own_angle = skew if skew is not None else 0.0
+        own_angle = skew if skew is not None and deskew else 0.0
         own_image = apply_fine_rotation(image, own_angle) if abs(own_angle) > 1e-4 else image
         try:
             own_roi = get_autocrop_coords(own_image, target_ratio_str=target_ratio, rebate_trim=rebate_trim)
@@ -352,6 +367,8 @@ def detect_crop_candidate(
         if tilt is not None and abs(tilt - correction) > _PICTURE_TILT_DELTA:
             picture_angle = float(np.clip(tilt, -_MAX_AUTOMATIC_DESKEW, _MAX_AUTOMATIC_DESKEW))
 
+    if not deskew:
+        correction, angle_confident, picture_angle = 0.0, False, None
     corrected = apply_fine_rotation(image, correction) if abs(correction) > 1e-4 else image
     # The detector is deterministic, so an unrotated frame reuses its detection.
     final = initial if corrected is image else detect_film_bounds_with_confidence(corrected)

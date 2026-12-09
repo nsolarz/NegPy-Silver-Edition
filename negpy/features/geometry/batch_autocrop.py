@@ -61,6 +61,9 @@ _PICTURE_TILT_DELTA = 0.1
 # corrects it when it sits far off, but above the Develop Roll review line: a window the holder
 # draws is better evidence than the roll's average position.
 _HOLDER_BOX_CONFIDENCE = 0.55
+# A clear base at or above this detection luminance (the bed is near 1.0) is one the border walk
+# reads; below it the frame line stands in. A holder scan's base reads ~0.98, a camera scan's ~0.8.
+_BRIGHT_BASE = 0.9
 # A frame line deeper than this share of the box is a line in the picture, not its edge.
 _MAX_FRAME_LINE_BORDER = 0.12
 # Nor may it move a side more than this past the measured border: a rebate is a few percent of
@@ -422,7 +425,7 @@ def detect_crop_candidate(
         border=border,
         bright_border=bright_border,
         holder_mask=holder if holder.any() else None,
-        frame_border=frame_line_border(lum, roi),
+        frame_border=frame_line_border(lum, roi) if _dim_base(lum, roi) else (),
     )
 
 
@@ -475,6 +478,23 @@ def _roll_border(evidence: Sequence[CropEvidence]) -> tuple[tuple[float, ...], i
     if not any(np.isfinite(value) for value in medians):
         return (), max(counts)
     return tuple(medians), max(counts)
+
+
+def _dim_base(lum: np.ndarray, roi: ROI) -> bool:
+    """True when the film's clear base reads well under the bed, as on a camera scan under a
+    dimmer light. The border walk is tuned for a base near the bed and measures it well there;
+    only below that does the frame line have to stand in, and only there is it trusted, since a
+    strong line in the picture can pass for one."""
+    y1, y2, x1, x2 = roi
+    sub = lum[y1:y2, x1:x2]
+    h, w = sub.shape[:2]
+    if h < 20 or w < 20:
+        return False
+    # The base is the bright part of a thin ring inside the box: the rebate, with sprocket holes
+    # and picture making up the rest of it.
+    d = max(2, int(min(h, w) * 0.02))
+    ring = np.concatenate([sub[:d].ravel(), sub[-d:].ravel(), sub[:, :d].ravel(), sub[:, -d:].ravel()])
+    return float(np.percentile(ring, 75)) < _BRIGHT_BASE
 
 
 def _roll_frame_lines(evidence: Sequence[CropEvidence]) -> tuple[float, ...]:

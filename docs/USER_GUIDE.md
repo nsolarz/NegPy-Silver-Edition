@@ -29,46 +29,49 @@ For the math behind each step, read [PIPELINE.md](PIPELINE.md).
 *   **Canvas** (center): the picture. Scroll or pinch to zoom, drag to pan, and double-click to switch between fit and 100%. Right-click for view options, copy and paste of settings, resets and **Unload**.
 *   **Film Strip** (under the canvas): the open frames in one row. Drag its top edge to resize it; `Ctrl+[` folds it away.
 *   **Toolbar** (bottom): **Photo** holds navigation, zoom, rotate, **Tools** (crop, pickers, masks, retouching), undo, the **Print** menu (Before / After and the peeks), **Roll Average**, **Export** and **Overlays**. **Export** does what the Export panel's button does, and its chevron picks the frames. **Roll** holds the Film Strip's import, filter, sort and roll actions. The **⋯** menu holds every action, **Preferences…** included.
-*   **Controls** (right): the tabs **Library**, **Roll**, **Frame**, **Metadata**, **Export** and **Scan**. Only Roll and Frame change the picture. Drag the panel by its top edge to float it.
+*   **Controls** (right): three tabs in the order a roll moves through them. **Roll** holds the **Library**, the roll's **Setup** cards and **Scan**. **Print** holds this frame's print. **Export** holds the file settings, with **Metadata** beside them. Only Roll › Setup and Print change the picture. Drag the panel by its top edge to float it.
 *   **Frame Info** (`I`): the strip above the canvas. It shows the file name, film and size on the left, the print recipe on the right, and messages in the middle. A running job fills the bar along its bottom edge, one segment per frame for a short batch; **Abort** stops it.
 
 **Shift+H** hides the panels, and **Reset Panel Layout** (Preferences → Interface, or `Ctrl+Shift+L`) restores them. With nothing open, the canvas offers **Load Scans…** and **Take the Tour**.
 
 ### The workflow
 
-1.  On the **Library** tab, import a folder as a roll and open it.
-2.  On the **Roll** tab, check **Setup** (film type and scanner).
-3.  On **Frame › Geometry**, crop and straighten. Then run **Roll Analysis** on the Roll tab, so the frames match.
-4.  On the other **Frame** tabs, set brightness, contrast and color (**Exposure**), the look (**Look**), and remove dust (**Finish**).
+1.  On **Roll › Library**, import a folder as a roll and open it.
+2.  On **Roll › Setup**, check **Setup** (what you scanned with).
+3.  On **Print › Geometry**, crop and straighten. Then run **Roll Analysis** on Roll › Setup, so the frames match.
+4.  On the other **Print** tabs, set brightness and contrast (**Exposure**), detail and toning (**Look**), and remove dust (**Finish**).
 5.  Export on the **Export** tab.
 
 | Tab | Cards |
 |---|---|
-| **Roll** | Setup · Raw Decode · Optics · Calibration · Metering · Roll Analysis · Frame Assembly |
-| **Frame › Geometry** | Crop · Straighten |
-| **Frame › Exposure** | Filtration · Tone · Paper Response · Dodge & Burn |
-| **Frame › Look** | Lab · Alternative Processes · Toning |
-| **Frame › Finish** | Retouch · Finishing |
-| **Frame › Favorites** (star) | Your chosen sliders · Presets |
-| **Frame › History** (clock) | Work prints · Edit history |
-| **Metadata** | Metadata Preview · Shot · Process · Presets · My Gear |
-| **Export** | File · Proof · Presets · Alongside Exports |
-| **Scan** | Scanner · the scanner's cards · Output |
+| **Roll › Library** | Your rolls |
+| **Roll › Setup** | Setup · Raw Decode · Optics · Calibration · Metering · Roll Analysis · Frame Assembly |
+| **Roll › Scan** | Scanner · the scanner's cards · Output |
+| **Print › Geometry** | Crop · Straighten |
+| **Print › Exposure** | Filtration · Tone · Paper Response · Dodge & Burn |
+| **Print › Look** | Lab · Toning |
+| **Print › Finish** | Retouch · Finishing |
+| **Print › Favorites** (star) | Your chosen sliders · Presets |
+| **Print › History** (clock) | Work prints · Edit history |
+| **Export** | File · Proof · Metadata · Presets · Alongside Exports |
+| **Export › Metadata** | Metadata Preview · Shot · Process · Presets · My Gear |
+
+Filtration shows only for a negative scanned in color, where it holds the contrast Filter.
 
 ### Using the controls
 
 On a slider, click the value to type a number, drag the name to adjust (**Shift** for fine steps), and double-click to reset. Its arrows move one step (**Shift** for ten). A chevron hides fine-tune controls; a dot on a closed fold, a card or a tab marks a changed value. On a dropdown, **‹** and **›** step through the choices. Each card has a reset arrow and an **ⓘ** that opens its part of this guide. Hold a card's eye to see the frame without it.
 
-A tab with several cards has a bar such as **3 of 5 cards edited**, with reset, **Reset to Roll**, **Apply** and collapse for the whole tab. On the Roll and Metadata tabs, **Apply** gives the roll every card this frame changed. On a Frame tab, it copies the tab to other frames.
+A tab with several cards has a bar such as **3 of 5 cards edited**, with reset, **Reset to Roll**, **Apply** and collapse for the whole tab. On Roll › Setup and Export › Metadata, **Apply** gives the roll every card this frame changed. On a Print tab, it copies the tab to other frames.
 
 ### Frame or roll
 
-Each card on the **Roll** and **Metadata** tabs has **Frame** (amber) and **Roll** (red). The lit one shows where the card's values live.
+Each card on **Roll › Setup** and **Export › Metadata** has **Frame** (amber) and **Roll** (red). The lit one shows where the card's values live.
 
 *   The card follows the roll until you edit it on this frame. **Roll** gives the roll this frame's values; **Frame** keeps them on this frame only.
 *   **Reset to Roll** puts the roll's values back on the card.
 *   To make frames follow the roll again on a Roll tab card, copy it from a frame that follows the roll, then paste it onto them.
-*   A card on a **Frame** tab holds this frame's own values. Its copy button, **Apply to Frames**, copies them once to the selection or the whole roll.
+*   A card on a **Print** tab holds this frame's own values. Its copy button, **Apply to Frames**, copies them once to the selection or the whole roll.
 
 Right-click a card header for **Copy Card Settings** and **Undo Change to Several Frames**. After an Apply, Paste, Reset or Roll push to several frames, the message strip above the picture also offers **Undo**, which puts every frame back at once. It works until your next edit. A setting that changed again after the push keeps its new value. Frames that are not one roll show only **Frame** until you save them as a roll.
 
@@ -98,7 +101,7 @@ A new frame gets the roll's film type, and the crop, print stock and Lab setting
 
 ### The tour
 
-**Take the Tour** (⋯ → **Help**) walks through NegPy in short chapters. With nothing open, **Load Demo Negative** opens a sample. `Esc` ends the tour; the next one offers **Resume Where You Left Off**.
+**Take the Tour** (⋯ → **Help**, or the empty canvas) walks through NegPy in short chapters. It never opens by itself. With nothing open, **Load Demo Negative** opens a sample. `Esc` ends the tour; the next one offers **Resume Where You Left Off**.
 
 ### macOS and Windows
 
@@ -221,8 +224,6 @@ This readout describes the current frame while you edit.
 
 *   **Curve**: the paper's curve, from the negative (across) to the print (up). Steeper means more contrast. The gray histogram is the negative, the colored one the print.
 *   **Waveform**: print brightness across the frame.
-*   **Parade**: red, green and blue side by side; a gray subject sits at one height in all three. **Parade Overlay** puts the three on one plot.
-*   **Vectorscope**: the print's colors around a center point. A cluster off center is a color cast.
 
 **Log** shows small areas, like clipping.
 
@@ -311,14 +312,14 @@ Corrects the color of the print, as the color filters of a darkroom enlarger do.
 How light or dark the print is, and how much contrast it has.
 
 *   **Print Density**: how light or dark the print is (the darkroom's exposure time). Lower is lighter.
-*   **ISO-R Grade**: contrast (the darkroom's paper grade). A lower number gives more contrast; about 110 is normal.
+*   **Grade**: contrast, named as the darkroom paper grade it prints like, from 00 (softest) to 5 (hardest); 2 is a normal print. The value beside it is the ISO R number, where a lower number gives more contrast; about 110 is grade 2.
 *   **Auto** (the wand, also on the Exposure tab's bar): **Auto Density** and **Auto Grade** set brightness and contrast for each frame, so a roll prints evenly. A slider then shows the automatic value: move it to adjust, double-click it to go back. Right-click the wand to turn both on or off. The Auto menu also has:
     *   **Set Targets…**: the brightness and contrast Auto aims for.
     *   **Bake Auto Density/Grade**: keeps this frame's automatic values and turns Auto off for it.
     *   **Hold Black**: when you lighten the shadows, the deepest blacks stay black.
 *   **Test Strip** (`Shift+T`): a grid of versions at different brightness and contrast. Click the one you like. `Esc` closes it.
 *   **Shadows Density** / **Highlights Density** (fold under Print Density): darken or lighten only the shadows or the highlights.
-*   **Shadows Grade** / **Highlights Grade** (fold under ISO-R Grade): contrast in the shadows or the highlights only.
+*   **Shadows Grade** / **Highlights Grade** (fold under Grade): contrast in the shadows or the highlights only.
 *   **Printing Aids** (fold):
     *   **Preflash**: brings back detail in the brightest areas.
     *   **Diffusion**: a soft glow; dark areas spread into bright ones.
@@ -635,7 +636,7 @@ Right-click a half for **Adjust Split for This Frame…** and **Reset Split to R
 
 ---
 
-## 11. Metadata tab
+## 11. Metadata (Export tab)
 
 Details about how you took and developed the picture: camera, lens, film and process. NegPy writes them into every export, so photo apps such as Lightroom show your film gear, not your scanner.
 
@@ -781,7 +782,7 @@ The **Proof** tab shows on screen how the picture will look when printed on a gi
 
 ---
 
-## 13. Scan tab
+## 13. Scan (Roll tab)
 
 Scan film straight into NegPy. The **Scanner** card picks the scanner; the tab then shows that scanner's cards, the shared **Output** card and the **Scan** button.
 

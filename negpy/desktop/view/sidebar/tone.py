@@ -17,6 +17,8 @@ from negpy.desktop.view.widgets.sliders import CompactSlider
 from negpy.features.hdr.models import hdr_active
 from negpy.features.exposure.auto_sliders import NEUTRAL
 from negpy.features.exposure.models import EXPOSURE_CONSTANTS, TUNABLE_TARGETS, apply_targets
+from negpy.features.exposure.paper_grade import paper_grade_text
+from negpy.edition import bw_only
 
 _ISO_R_MIN = float(EXPOSURE_CONSTANTS["iso_r_min"])
 _ISO_R_MAX = float(EXPOSURE_CONSTANTS["iso_r_max"])
@@ -278,6 +280,7 @@ class ToneSidebar(BaseSidebar):
             slider.dragStarted.connect(lambda f=field: self.controller.tone_drag_changed.emit(f))
             slider.dragEnded.connect(lambda: self.controller.tone_drag_changed.emit(""))
         self.controller.image_updated.connect(self._sync_driven)
+        self.grade_slider.valueChanged.connect(lambda v: self._sync_grade_label(v))
         self.hold_black_action.toggled.connect(
             lambda checked: self.update_config_section("exposure", render=True, persist=True, readback_metrics=True, hold_black=checked)
         )
@@ -364,6 +367,15 @@ class ToneSidebar(BaseSidebar):
             slider.blockSignals(False)
         softest = self._channel_index() == 0 and grade_softest_reached(config, meters)
         self.grade_slider.set_advisory(tr("Flat negative: this is the softest Grade it can print.") if softest else "")
+        self._sync_grade_label()
+
+    def _sync_grade_label(self, iso_r: float | None = None) -> None:
+        """Silver Edition names the paper grade the ISO R prints as, which a darkroom printer reads
+        at a glance; the value beside it stays in ISO R."""
+        if not bw_only():
+            return
+        value = self.grade_slider.value() if iso_r is None else iso_r
+        self.grade_slider.label.setText(tr("Grade {value}", value=paper_grade_text(value)))
 
     def _set_driven(self, field: str, value: float, persist: bool) -> None:
         # A value at the slider's default is a reset: back to the neutral offset exactly.

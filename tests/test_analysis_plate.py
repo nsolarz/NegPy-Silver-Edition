@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+from negpy.edition import bw_only
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtGui import QColor
@@ -94,7 +95,7 @@ def test_the_overlay_is_wanted_only_while_the_card_is_out_of_view(qapp) -> None:
     panel.analysis_section.set_expanded(False)
     assert panel.analysis_overlay_wanted()
     panel.analysis_section.set_expanded(True)
-    panel._switch_group(panel._group_keys.index("library"))
+    panel.show_tab_by_key("library")
     assert panel.analysis_overlay_wanted()
 
 
@@ -104,5 +105,5 @@ def test_the_panel_cycles_through_every_chart(qapp) -> None:
     for _ in range(panel.view_btn.count()):
         seen.append(panel.view_btn.currentData())
         panel.cycle_analysis_view()
-    assert seen == ["curve", "waveform", "parade", "vectorscope"]
+    assert seen == (["curve", "waveform"] if bw_only() else ["curve", "waveform", "parade", "vectorscope"])
     assert panel.view_btn.currentData() == "curve"

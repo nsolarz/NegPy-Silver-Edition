@@ -1,5 +1,5 @@
-"""Signal wiring of the right panel's analysis refresh, and the outer Roll / Frame /
-Metadata / Export / Scan tab switch.
+"""Signal wiring of the right panel's analysis refresh, and the outer Roll / Print / Export tab
+switch with the Roll tab's Library / Setup / Scan sub-tabs.
 
 _paint_negative_peek emits image_updated only, never metrics_available, so the
 image_updated path must refresh the histograms itself or entering Peek Negative
@@ -56,15 +56,22 @@ def test_a_peek_refreshes_over_a_stale_interactive_print() -> None:
     panel._update_histograms.assert_called_once_with(metrics)
 
 
-GROUP_KEYS = ["roll", "frame", "metadata", "export", "scan"]
+GROUP_KEYS = ["roll", "frame", "export"]
+ROLL_TAB_KEYS = ["library", "roll", "scan"]
 
 
-def _group_panel_stub(*, active_group: int = 0) -> MagicMock:
+def _group_panel_stub(*, active_group: int = 0, roll_tab: str = "roll", export_tab: str = "file") -> MagicMock:
     panel = MagicMock()
     panel._group_buttons = [MagicMock() for _ in GROUP_KEYS]
     panel._group_keys = list(GROUP_KEYS)
-    panel._scan_group_index = GROUP_KEYS.index("scan")
     panel._active_group = active_group
+    panel.roll_tabs.keys = list(ROLL_TAB_KEYS)
+    panel.roll_tabs.current_key.return_value = roll_tab
+    panel.export_sidebar.tabs.current_key.return_value = export_tab
+    # The real helpers, so a stub switch runs them rather than a mock.
+    panel._sync_analysis_shown = lambda: RightPanel._sync_analysis_shown(panel)
+    panel._scan_in_front = lambda: RightPanel._scan_in_front(panel)
+    panel._analysis_expanded_setting = lambda: RightPanel._analysis_expanded_setting(panel)
     return panel
 
 
@@ -81,25 +88,23 @@ def test_switch_group_persists_the_key_and_updates_the_stack():
     panel._group_buttons[0].setChecked.assert_called_once_with(False)
 
 
-def test_analysis_shows_on_the_roll_and_frame_tabs_only():
-    panel = _group_panel_stub()
+@pytest.mark.parametrize("roll_tab", ROLL_TAB_KEYS)
+def test_analysis_shows_on_the_print_tab_only(roll_tab):
+    panel = _group_panel_stub(roll_tab=roll_tab)
 
     for index, key in enumerate(panel._group_keys):
         panel.analysis_section.reset_mock()
         RightPanel._switch_group(panel, index)
-        panel.analysis_section.setVisible.assert_called_once_with(key in ("roll", "frame"))
+        panel.analysis_section.setVisible.assert_called_once_with(key == "frame")
 
 
-def test_roll_and_frame_each_restore_their_own_analysis_expanded_state():
+def test_the_print_tab_restores_its_analysis_expanded_state():
     panel = _group_panel_stub()
-    panel._analysis_expanded_setting = lambda: RightPanel._analysis_expanded_setting(panel)
-    saved = {"section_expanded_analysis_roll": False, "section_expanded_analysis": True}
+    saved = {"section_expanded_analysis": False}
     panel.controller.session.repo.get_global_setting.side_effect = saved.get
 
-    RightPanel._switch_group(panel, 0)
-    panel.analysis_section.set_expanded.assert_called_with(False)
     RightPanel._switch_group(panel, 1)
-    panel.analysis_section.set_expanded.assert_called_with(True)
+    panel.analysis_section.set_expanded.assert_called_with(False)
 
     panel.analysis_section.reset_mock()
     RightPanel._switch_group(panel, 2)
@@ -134,27 +139,59 @@ def test_analysis_split_waits_for_the_first_show():
     panel.splitter.setSizes.assert_not_called()
 
 
-def test_switch_group_activates_the_chosen_scanner_only_on_the_scan_tab():
-    panel = _group_panel_stub()
+def test_the_chosen_scanner_activates_only_with_the_scan_sub_tab_in_front():
+    panel = _group_panel_stub(roll_tab="library")
+    panel._active_scan_sidebar.return_value = panel.scan_sidebar
 
     RightPanel._switch_group(panel, 0)
     panel.scan_sidebar.on_activated.assert_not_called()
-    panel.scanlight_sidebar.on_activated.assert_not_called()
 
-    panel._active_scan_sidebar.return_value = panel.scan_sidebar
-    RightPanel._switch_group(panel, GROUP_KEYS.index("scan"))
+    panel.roll_tabs.current_key.return_value = "scan"
+    RightPanel._on_roll_tab_changed(panel, "scan")
     panel.scan_sidebar.on_activated.assert_called_once_with()
-    panel.scanlight_sidebar.on_activated.assert_not_called()
+
+    panel.scan_sidebar.reset_mock()
+    RightPanel._switch_group(panel, 1)
+    panel.scan_sidebar.on_activated.assert_not_called()
+    RightPanel._switch_group(panel, 0)
+    panel.scan_sidebar.on_activated.assert_called_once_with()
 
 
-def test_show_tab_by_key_dispatches_to_a_group_tab():
+def test_a_roll_sub_tab_change_on_another_tab_does_nothing():
+    panel = _group_panel_stub(active_group=1, roll_tab="scan")
+
+    RightPanel._on_roll_tab_changed(panel, "scan")
+
+    panel._active_scan_sidebar.assert_not_called()
+    panel.analysis_section.setVisible.assert_not_called()
+
+
+@pytest.mark.parametrize("key", ROLL_TAB_KEYS)
+def test_show_tab_by_key_opens_a_roll_sub_tab(key):
     panel = _group_panel_stub()
-    panel._tab_keys = ["favourites", "geometry"]
+
+    RightPanel.show_tab_by_key(panel, key)
+
+    panel._switch_group.assert_called_once_with(0)
+    panel.roll_tabs.show_tab.assert_called_once_with(key)
+
+
+def test_show_tab_by_key_opens_metadata_on_the_export_tab():
+    panel = _group_panel_stub()
 
     RightPanel.show_tab_by_key(panel, "metadata")
 
     panel._switch_group.assert_called_once_with(2)
-    panel._switch_tab.assert_not_called()
+    panel.export_sidebar.tabs.show_tab.assert_called_once_with("metadata")
+
+
+def test_show_tab_by_key_export_leaves_metadata_for_the_file_settings():
+    panel = _group_panel_stub(export_tab="metadata")
+
+    RightPanel.show_tab_by_key(panel, "export")
+
+    panel._switch_group.assert_called_once_with(2)
+    panel.export_sidebar.tabs.show_tab.assert_called_once_with("file")
 
 
 def test_show_tab_by_key_dispatches_to_a_frame_tab():
@@ -187,29 +224,17 @@ def test_reveal_section_switches_to_frame_then_the_section_tab():
     panel._switch_tab.assert_called_once_with(3)
 
 
-def test_reveal_section_switches_to_roll_for_a_roll_section():
-    """sensor_section (Calibration) lives on the Roll tab, not as a Frame sub-tab --
-    switching group is the whole job, since Roll has no inner switcher to land on."""
+@pytest.mark.parametrize("attr", ["sensor_section", "optics_section", "assembly_section"])
+def test_reveal_section_opens_the_roll_setup_sub_tab_for_a_roll_card(attr):
+    """Calibration, Optics and Frame Assembly are Roll-tab cards, so the ⓘ and the search must
+    not look for them among the Print sub-tabs."""
     panel = _group_panel_stub()
     panel._section_tab_index = {}
 
-    RightPanel.reveal_section(panel, "sensor_section")
+    RightPanel.reveal_section(panel, attr)
 
-    panel._switch_group.assert_called_once_with(0)
+    panel.show_tab_by_key.assert_called_once_with("roll")
     panel._switch_tab.assert_not_called()
-
-
-def test_reveal_section_switches_to_roll_for_the_optics_and_assembly_cards():
-    """Optics and Frame Assembly are Roll-tab cards, so the ⓘ and the search must not
-    look for them among Frame's sub-tabs."""
-    for attr in ("optics_section", "assembly_section"):
-        panel = _group_panel_stub()
-        panel._section_tab_index = {}
-
-        RightPanel.reveal_section(panel, attr)
-
-        panel._switch_group.assert_called_once_with(0)
-        panel._switch_tab.assert_not_called()
 
 
 def test_reveal_section_ignores_an_unknown_section():
@@ -321,9 +346,12 @@ def test_roll_tab_apply_gives_the_roll_every_card_of_the_visible_sections():
     [
         ("export", "export"),
         (1, "frame"),
-        (3, "metadata"),
+        (3, "export"),
         (4, "export"),
-        ("gear", "metadata"),
+        ("library", "roll"),
+        ("scan", "roll"),
+        ("metadata", "export"),
+        ("gear", "export"),
         (99, "roll"),
         ("bogus", "roll"),
         (True, "roll"),

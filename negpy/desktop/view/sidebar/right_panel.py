@@ -42,6 +42,8 @@ from negpy.features.process.path import is_mono
 from negpy.desktop.view.widgets.stats import NegativeStatsWidget, ZonePlacementRows
 from negpy.desktop.view.widgets.overflow_bar import OverflowBar
 from negpy.desktop.view.widgets.panel_tab import PanelTab
+from negpy.desktop.view.widgets.sub_tabs import SubTabs
+from negpy.edition import bw_only
 
 _FILM_BASE_TIP = tr(
     "Film Base: click the clear film between frames to set the base these readouts measure from, for the open roll or this frame."
@@ -64,6 +66,7 @@ _ROLL_SECTION_ATTRS = frozenset(
 
 _TAB_ICONS = {
     "library": "mdi6.bookshelf",
+    "setup": "mdi6.cog-outline",
     "roll": "mdi6.filmstrip",
     "frame": "mdi6.image-outline",
     "metadata": "mdi6.tag-outline",
@@ -84,12 +87,17 @@ _ICON_TABS = ("favourites", "history")
 _INDEXED_GROUPS = ("roll", "frame", "metadata", "gear", "export", "scan")
 
 
+# Tabs that are now sub-tabs, and the tab that holds each.
+_HELD_GROUPS = {"library": "roll", "scan": "roll", "metadata": "export", "gear": "export"}
+
+
 def saved_group_key(saved: object, keys: list[str]) -> str:
-    """The tab to open from the saved setting: a tab key, or an index; Gear is part of Metadata."""
+    """The tab to open from the saved setting: a tab key, or an index. Library and Scan are part of
+    Roll, and Metadata (with Gear) part of Export."""
     if isinstance(saved, int) and not isinstance(saved, bool):
         saved = _INDEXED_GROUPS[saved] if 0 <= saved < len(_INDEXED_GROUPS) else ""
-    if saved == "gear":
-        saved = "metadata"
+    if isinstance(saved, str):
+        saved = _HELD_GROUPS.get(saved, saved)
     return saved if isinstance(saved, str) and saved in keys else ("roll" if "roll" in keys else keys[0])
 
 
@@ -100,9 +108,10 @@ def default_analysis_split(screen) -> list[int]:
 
 
 class RightPanel(QWidget):
-    """Right sidebar panel: a flat tab switcher across Library / Roll / Frame / Metadata / Export /
-    Scan, in the order an edit moves through them. Analysis is pinned above Roll and Frame. Metadata
-    pins its Preview above its own sub-tabs, and Export pins its Export button below its own."""
+    """Right sidebar panel: three tabs in the order a roll moves through them. Roll holds the
+    Library, the roll's Setup cards and Scan as sub-tabs; Print holds one frame's print; Export
+    holds the file settings with Metadata beside them. Analysis is pinned above Print.
+    Metadata pins its Preview above its own sub-tabs, and Export pins its Export button below its own."""
 
     analysis_overlay_changed = pyqtSignal()
 
@@ -130,10 +139,10 @@ class RightPanel(QWidget):
         frame_page = self._build_frame_page(wrap_scroll)
         roll_page = self._build_roll_page()
 
-        self.export_sidebar = ExportSidebar(self.controller)
         self.metadata_sidebar = MetadataSidebar(self.controller)
         self.gear_panel = GearLibraryPanel(current_config_fn=lambda: self.controller.state.config, repo=self.controller.session.repo)
         self.metadata_sidebar.attach_gear_panel(self.gear_panel)
+        self.export_sidebar = ExportSidebar(self.controller, metadata_page=self.metadata_sidebar)
 
         from negpy.desktop.view.sidebar.scan import ScanSidebar
         from negpy.desktop.view.sidebar.scan_output import ScanOutputPanel
@@ -148,14 +157,24 @@ class RightPanel(QWidget):
             self.controller.session.repo, tr("Library"), "library", self.library_tree, "mdi6.bookshelf", collapsible=False
         )
 
+        # The Roll tab's own sub-tabs: where a roll comes from, what it shares, and scanning a new one.
+        self.roll_tabs = SubTabs(
+            self.controller.session.repo,
+            "roll_tab",
+            (
+                ("library", tr("Library"), _TAB_ICONS["library"], library_page),
+                ("roll", tr("Setup"), _TAB_ICONS["setup"], roll_page),
+                ("scan", tr("Scan"), _TAB_ICONS["scan"], self.scan_page),
+            ),
+            unscrolled=("library", "scan"),
+        )
+        self.roll_tabs.current_changed.connect(self._on_roll_tab_changed)
+
         # (key, label, content_widget)
         group_specs = [
-            ("library", tr("Library"), library_page),
-            ("roll", tr("Roll"), roll_page),
-            ("frame", tr("Frame"), frame_page),
-            ("metadata", tr("Metadata"), self.metadata_sidebar),
+            ("roll", tr("Roll"), self.roll_tabs),
+            ("frame", tr("Print"), frame_page),
             ("export", tr("Export"), self.export_sidebar),
-            ("scan", tr("Scan"), self.scan_page),
         ]
 
         # Spills into a » menu when the panel is narrowed
@@ -167,7 +186,6 @@ class RightPanel(QWidget):
         self._group_keys: list[str] = []
         self._group_tooltips: list[str] = []
         self._active_group = 0
-        self._scan_group_index = -1
 
         for i, (key, tooltip, content) in enumerate(group_specs):
             btn = PanelTab(_TAB_ICONS[key], tooltip, stacked=True)
@@ -175,14 +193,11 @@ class RightPanel(QWidget):
             btn.clicked.connect(lambda _checked=False, idx=i: self._switch_group(idx))
             self.group_switcher.add_button(btn, tooltip)
 
-            # These pages scroll inside, beside a pinned part; every other page scrolls whole.
-            page = content if key in ("library", "frame", "metadata", "export", "scan") else wrap_scroll(content)
-            self.group_stack.addWidget(page)
+            # Every tab scrolls inside, beside a pinned part or in its own sub-tabs.
+            self.group_stack.addWidget(content)
             self._group_buttons.append(btn)
             self._group_keys.append(key)
             self._group_tooltips.append(tooltip)
-            if key == "scan":
-                self._scan_group_index = i
 
         # Vertical splitter lets the user resize Analysis vs. the tabs below
         self.splitter = QSplitter(Qt.Orientation.Vertical)
@@ -214,7 +229,13 @@ class RightPanel(QWidget):
 
         self.apply_shortcut_tooltips()
 
-        self._switch_group(self._group_keys.index(saved_group_key(repo.get_global_setting("right_panel_group", "roll"), self._group_keys)))
+        saved = repo.get_global_setting("right_panel_group", "roll")
+        self._switch_group(self._group_keys.index(saved_group_key(saved, self._group_keys)))
+        # A tab saved before the Roll tab took its sub-tabs opens on its sub-tab.
+        if saved in ("library", "scan"):
+            self.roll_tabs.show_tab(saved)
+        elif saved == "metadata":
+            self.export_sidebar.tabs.show_tab("metadata")
 
     def _build_frame_page(self, wrap_scroll) -> QWidget:
         """The Analysis section, and a second, inner tab switcher for the per-image
@@ -258,26 +279,32 @@ class RightPanel(QWidget):
         self.chart_stack.addWidget(self.waveform_widget)
         self.chart_stack.addWidget(self.parade_widget)
         self.chart_stack.addWidget(self.vectorscope_widget)
+        # Parade and Vectorscope read color, so Silver Edition offers Curve and Waveform only. The
+        # chart stack keeps all four in this order, so a choice's index is still its chart's.
+        views = [
+            ("mdi6.chart-bell-curve-cumulative", tr("Curve")),
+            ("mdi6.waveform", tr("Waveform")),
+        ]
+        view_keys = ["curve", "waveform"]
+        if not bw_only():
+            views += [("mdi6.view-parallel-outline", tr("Parade")), ("mdi6.target", tr("Vectorscope"))]
+            view_keys += ["parade", "vectorscope"]
         self.view_btn = SegmentedChoice(
-            (
-                ("mdi6.chart-bell-curve-cumulative", tr("Curve")),
-                ("mdi6.waveform", tr("Waveform")),
-                ("mdi6.view-parallel-outline", tr("Parade")),
-                ("mdi6.target", tr("Vectorscope")),
-            ),
+            tuple(views),
             tr("Analysis chart"),
-            data=("curve", "waveform", "parade", "vectorscope"),
-            icon_only=(0, 1, 2, 3),
+            data=tuple(view_keys),
+            icon_only=tuple(range(len(views))),
         )
         self.view_btn.set_choice_tooltip(0, tr("Curve: the paper curve over the scan's and the print's histograms"))
         self.view_btn.set_choice_tooltip(1, tr("Waveform: the print's tones across the frame, column by column, on the zone scale"))
-        self.view_btn.set_choice_tooltip(
-            2,
-            tr("Parade: red, green and blue side by side, where a gray subject sits at one height in all three."),
-        )
-        self.view_btn.set_choice_tooltip(
-            3, tr("Vectorscope: the print's colors on the a*b* plane, where a cast, a toner or a split tone shows")
-        )
+        if not bw_only():
+            self.view_btn.set_choice_tooltip(
+                2,
+                tr("Parade: red, green and blue side by side, where a gray subject sits at one height in all three."),
+            )
+            self.view_btn.set_choice_tooltip(
+                3, tr("Vectorscope: the print's colors on the a*b* plane, where a cast, a toner or a split tone shows")
+            )
         # Restored before the handler connects: it reaches widgets built further down.
         saved_view = self.view_btn.findData(repo.get_global_setting("analysis_view", "curve"))
         self.view_btn.setCurrentIndex(max(0, saved_view))
@@ -839,18 +866,35 @@ class RightPanel(QWidget):
         self._active_group = index
         self.controller.session.repo.save_global_setting("right_panel_group", self._group_keys[index])
         self.group_stack.setCurrentIndex(index)
-        analysis_shown = self._group_keys[index] in ("roll", "frame")
-        self.analysis_section.setVisible(analysis_shown)
-        if analysis_shown:
-            saved = self.controller.session.repo.get_global_setting(self._analysis_expanded_setting())
-            self.analysis_section.set_expanded(THEME.sidebar_expanded_defaults["analysis"] if saved is None else bool(saved))
+        self._sync_analysis_shown()
         for i, btn in enumerate(self._group_buttons):
             btn.setChecked(i == index)
         self.group_switcher.set_pinned(index)
         self._sync_local_masks()
         self.analysis_overlay_changed.emit()
 
-        if index == self._scan_group_index:
+        if self._scan_in_front():
+            self._active_scan_sidebar().on_activated()
+
+    def _scan_in_front(self) -> bool:
+        return self._group_keys[self._active_group] == "roll" and self.roll_tabs.current_key() == "scan"
+
+    def _sync_analysis_shown(self) -> None:
+        """Analysis reads the open frame's print, so it shows on the Print tab only. On Roll it would sit
+        between the tab bar and the sub-tab bar, which then jumps as the sub-tabs change."""
+        shown = self._group_keys[self._active_group] == "frame"
+        self.analysis_section.setVisible(shown)
+        if shown:
+            saved = self.controller.session.repo.get_global_setting(self._analysis_expanded_setting())
+            self.analysis_section.set_expanded(THEME.sidebar_expanded_defaults["analysis"] if saved is None else bool(saved))
+
+    def _on_roll_tab_changed(self, _key: str) -> None:
+        # SubTabs switches its first tab while it is built, before the groups exist.
+        if not getattr(self, "_group_keys", None) or self._group_keys[self._active_group] != "roll":
+            return
+        self._sync_analysis_shown()
+        self.analysis_overlay_changed.emit()
+        if self._scan_in_front():
             self._active_scan_sidebar().on_activated()
 
     def _sync_local_masks(self) -> None:
@@ -867,7 +911,7 @@ class RightPanel(QWidget):
     def reveal_section(self, section_attr: str) -> None:
         """Switch to the tab containing the given ControlsPanel section."""
         if section_attr in _ROLL_SECTION_ATTRS:
-            self._switch_group(self._group_keys.index("roll"))
+            self.show_tab_by_key("roll")
             return
         idx = self._section_tab_index.get(section_attr)
         if idx is not None:
@@ -875,25 +919,38 @@ class RightPanel(QWidget):
             self._switch_tab(idx)
 
     def show_tab_by_key(self, key: str) -> None:
+        """Show a tab by its key: a tab, a sub-tab of Roll (Library, Setup as roll, Scan), Metadata
+        on the Export tab, or a Print sub-tab."""
+        if key in self.roll_tabs.keys:
+            self._switch_group(self._group_keys.index("roll"))
+            self.roll_tabs.show_tab(key)
+            return
+        if key == "metadata":
+            self._switch_group(self._group_keys.index("export"))
+            self.export_sidebar.tabs.show_tab("metadata")
+            return
         if key in self._group_keys:
             self._switch_group(self._group_keys.index(key))
+            if key == "export" and self.export_sidebar.tabs.current_key() == "metadata":
+                self.export_sidebar.tabs.show_tab("file")
             return
         if key in self._tab_keys:
             self._switch_group(self._group_keys.index("frame"))
             self._switch_tab(self._tab_keys.index(key))
 
     def show_gear_section_by_key(self, key: str) -> None:
-        self._switch_group(self._group_keys.index("metadata"))
+        self.show_tab_by_key("metadata")
         self.metadata_sidebar.show_tab("presets" if key == "presets" else "gear")
 
     def _stacks(self) -> tuple:
         """Each tab stack with its switch and its tab names, outermost first."""
         return (
             (self.group_stack, self._switch_group, self._group_tooltips),
+            (self.roll_tabs.stack, self.roll_tabs.switch, [btn.text() for btn in self.roll_tabs.buttons]),
             (self.stack, self._switch_tab, [btn.text() for btn in self._tab_buttons]),
             *(
                 (tabs.stack, tabs.switch, [btn.text() for btn in tabs.buttons])
-                for tabs in (self.metadata_sidebar.tabs, self.export_sidebar.tabs)
+                for tabs in (self.export_sidebar.tabs, self.metadata_sidebar.tabs)
             ),
         )
 

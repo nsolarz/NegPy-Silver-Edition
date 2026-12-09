@@ -285,9 +285,10 @@ class MainWindow(QMainWindow):
         self._schedule_onboarding()
 
     def _schedule_onboarding(self) -> None:
-        """Runs after the restore question, so the first-run tour never opens under a message box."""
+        """Runs after the restore question, so the first-run tour never opens under a message box.
+        Silver Edition opens no tour by itself: the empty canvas and the Help menu offer it."""
         repo = self.controller.session.repo
-        if not repo.get_global_setting("tutorial_seen", False):
+        if not bw_only() and not repo.get_global_setting("tutorial_seen", False):
             QTimer.singleShot(600, self.show_tutorial)
 
     def _refresh_monitor_profile(self, force: bool = False) -> None:

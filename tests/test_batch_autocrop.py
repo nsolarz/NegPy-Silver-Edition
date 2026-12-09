@@ -184,6 +184,8 @@ def test_a_frame_with_no_film_box_still_reports_its_border(
             vertical_edge_profile=np.zeros(600, dtype=np.float32),
         ),
     )
+    # The holder's window would stand in for the box; this is the frame with neither.
+    monkeypatch.setattr(batch_autocrop, "_holder_box", lambda _image, _detection: None)
     image = np.full((400, 600, 3), 0.30, dtype=np.float32)
     image[:12, :, :] = 0.0  # opaque holder stripe along the top
 

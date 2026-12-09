@@ -1,0 +1,149 @@
+"""Auto Crop inside a film holder: the picture's own tilt, and holder blocks cut from the crop."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from negpy.features.geometry.batch_autocrop import detect_crop_candidate, resolve_roll_crops
+from negpy.features.geometry.holder import (
+    border_holder,
+    holder_level,
+    holder_opening,
+    peel_holder,
+    picture_tilt,
+)
+from negpy.features.geometry.logic import _detection_luma, apply_fine_rotation
+
+_H, _W = 600, 900
+_HOLDER = 0.01
+_BASE = 0.7
+
+
+def _holder_scan(tilt: float, *, clip: bool = True) -> np.ndarray:
+    """A negative in a straight holder: opaque bands top and bottom, a picture leaning *tilt*
+    degrees inside the film base, and (with *clip*) an opaque clip over the top-left corner."""
+    ys, xs = np.mgrid[0:_H, 0:_W].astype(np.float32)
+    lum = np.full((_H, _W), _HOLDER, dtype=np.float32)
+    lum[40 : _H - 40, :] = _BASE
+    a = math.radians(tilt)
+    cx, cy = _W / 2, _H / 2
+    u = (xs - cx) * math.cos(a) + (ys - cy) * math.sin(a)
+    v = -(xs - cx) * math.sin(a) + (ys - cy) * math.cos(a)
+    inside = (np.abs(u) < _W * 0.44) & (np.abs(v) < _H * 0.38)
+    picture = 0.3 + 0.12 * np.sin(u / 23.0) * np.cos(v / 31.0)
+    lum[inside] = picture[inside]
+    if clip:
+        lum[:95, :110] = _HOLDER
+        lum[_H - 80 :, _W - 130 :] = _HOLDER
+    return np.repeat(lum[..., None], 3, axis=2)
+
+
+@pytest.mark.parametrize("tilt", [-2.2, -1.0, 0.8, 1.6])
+def test_picture_tilt_squares_a_picture_leaning_in_a_straight_holder(tilt: float) -> None:
+    image = _holder_scan(tilt, clip=False)
+    roi = (40, _H - 40, 0, _W)
+
+    correction = picture_tilt(_detection_luma(image), roi)
+
+    assert correction is not None
+    assert abs(abs(correction) - abs(tilt)) < 0.25
+    squared = apply_fine_rotation(image, correction)
+    assert abs(picture_tilt(_detection_luma(squared), roi) or 0.0) < 0.25
+
+
+def test_picture_tilt_abstains_without_frame_lines() -> None:
+    flat = np.full((_H, _W), 0.5, dtype=np.float32)
+    assert picture_tilt(flat, (40, _H - 40, 0, _W)) is None
+
+
+def test_holder_level_reads_the_holder_touching_the_border() -> None:
+    lum = _detection_luma(_holder_scan(0.0))
+    level = holder_level(lum)
+    assert level is not None and 0.02 < level <= 0.08
+    assert holder_level(np.full((100, 100), 0.6, dtype=np.float32)) is None
+
+
+def test_border_holder_leaves_dense_picture_inside_the_base_alone() -> None:
+    lum = np.full((200, 300), 0.7, dtype=np.float32)
+    lum[:20, :] = 0.01
+    lum[90:110, 140:160] = 0.01  # a dense highlight, ringed by film base
+    mask = border_holder(lum)
+    assert mask[:20, :].all()
+    assert not mask[90:110, 140:160].any()
+
+
+def test_peel_cuts_a_corner_clip_from_the_cheaper_side() -> None:
+    holder = np.zeros((400, 600), dtype=bool)
+    holder[:30, :120] = True  # shallow and wide: cutting the top costs less picture
+    y1, y2, x1, x2 = peel_holder(holder, (0, 400, 0, 600))
+    assert (y1, y2, x1, x2) == (32, 400, 0, 600)
+    assert not holder[y1:y2, x1:x2].any()
+
+
+def test_peel_puts_back_an_edge_that_ran_into_picture() -> None:
+    holder = np.zeros((400, 600), dtype=bool)
+    holder[:, :200] = True  # a third of the frame: dark picture, not a clip
+    assert peel_holder(holder, (0, 400, 0, 600)) == (0, 400, 0, 600)
+
+
+def test_roll_crop_squares_each_frame_and_leaves_no_holder_on_its_edges() -> None:
+    tilts = [0.0, 1.0, -1.5, 2.0, 0.5, -0.7]
+    images = {f"f{i}": _holder_scan(t) for i, t in enumerate(tilts)}
+    evidence = [detect_crop_candidate(key, image) for key, image in images.items()]
+
+    crops = {crop.key: crop for crop in resolve_roll_crops(evidence)}
+
+    assert set(crops) == set(images)
+    for key, image in images.items():
+        crop = crops[key]
+        rotated = apply_fine_rotation(image, crop.correction_angle) if abs(crop.correction_angle) > 1e-4 else image
+        lum = _detection_luma(rotated)
+        assert abs(picture_tilt(lum, (40, _H - 40, 0, _W)) or 0.0) < 0.3, key
+        x1, y1, x2, y2 = crop.crop_rect
+        inner = lum[round(y1 * _H) : round(y2 * _H), round(x1 * _W) : round(x2 * _W)]
+        edges = np.concatenate([inner[:2].ravel(), inner[-2:].ravel(), inner[:, :2].ravel(), inner[:, -2:].ravel()])
+        assert (edges < 0.05).mean() == 0.0, key
+
+
+def test_holder_opening_is_the_window_between_the_bands() -> None:
+    holder = np.zeros((300, 400), dtype=bool)
+    holder[:20, :] = True
+    holder[-15:, :] = True
+    holder[:, :6] = True
+    holder[20:40, 100:130] = True  # a tab reaching in from the top band
+    assert holder_opening(holder) == (20, 285, 6, 400)
+    assert holder_opening(np.zeros((300, 400), dtype=bool)) is None
+
+
+def test_a_frame_the_detector_misses_takes_the_holder_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    import negpy.features.geometry.batch_autocrop as batch_autocrop
+
+    real = batch_autocrop.detect_film_bounds_with_confidence
+
+    def blind(image):
+        found = real(image)
+        return type(found)(None, 0.0, 0.0, frozenset(), frozenset(), (), 0.0, 0.0, np.zeros(image.shape[1], np.float32))
+
+    monkeypatch.setattr(batch_autocrop, "detect_film_bounds_with_confidence", blind)
+    evidence = detect_crop_candidate("blind", _holder_scan(1.0, clip=False))
+
+    assert evidence.roi is not None
+    y1, y2, x1, x2 = evidence.roi
+    assert abs(y1 - 40) <= 8 and abs(y2 - (_H - 40)) <= 8
+    assert "holder_window" in evidence.evidence_sources
+    assert 0.5 <= evidence.confidence < 0.58
+    assert abs(abs(evidence.correction_angle) - 1.0) < 0.25
+
+
+def test_peel_takes_a_thin_lip_off_the_edge_it_lies_along() -> None:
+    """A holder lip a few rows deep in one corner costs those rows, not a deep cut from the side."""
+    holder = np.zeros((1100, 1100), dtype=bool)
+    for col in range(115):
+        holder[: max(1, 4 - col * 4 // 115), col] = True
+    y1, y2, x1, x2 = peel_holder(holder, (0, 1100, 0, 1100))
+    assert (x1, x2, y2) == (0, 1100, 1100)
+    assert y1 <= 8
+    assert not holder[y1:y2, x1:x2].any()

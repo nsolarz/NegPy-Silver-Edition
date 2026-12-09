@@ -152,8 +152,16 @@ class ExportPresetsDialog(QDialog):
             "fa5s.check", tr("Enabled"), False, tr("Run this preset on every export; off keeps it for later")
         )
         self.enabled_check.toggled.connect(self._on_enabled_changed)
+        self.toning_check = labeled_toggle(
+            "fa5s.tint",
+            tr("Keep Toning"),
+            True,
+            tr("Write each frame's toning; off writes the print untoned, for a neutral file beside a toned one"),
+        )
+        self.toning_check.toggled.connect(self._on_toning_changed)
         row.addWidget(self.name_edit)
         row.addWidget(self.enabled_check)
+        row.addWidget(self.toning_check)
         form.addLayout(row)
 
         self.intent_label = hint_label()
@@ -206,6 +214,7 @@ class ExportPresetsDialog(QDialog):
             self.form.set_flat_mode(is_flat)
             self.name_edit.setText(preset.name)
             self.enabled_check.setChecked(preset.enabled)
+            self.toning_check.setChecked(preset.keep_toning)
             self.form.load(preset.to_dict())
         finally:
             self._updating_form = False
@@ -226,6 +235,12 @@ class ExportPresetsDialog(QDialog):
         item = self.preset_list.item(self._selected_idx)
         if item:
             item.setText(_list_label(self._presets[self._selected_idx]))
+        self._emit_changed()
+
+    def _on_toning_changed(self, on: bool) -> None:
+        if self._updating_form or self._selected_idx < 0:
+            return
+        self._presets[self._selected_idx].keep_toning = on
         self._emit_changed()
 
     def _on_form_changed(self) -> None:

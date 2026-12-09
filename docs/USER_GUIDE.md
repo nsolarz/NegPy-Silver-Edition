@@ -36,9 +36,9 @@ For the math behind each step, read [PIPELINE.md](PIPELINE.md).
 
 ### The workflow
 
-1.  On **Roll › Library**, import a folder as a roll and open it.
+1.  On **Roll › Library**, import a folder as a roll and open it. A new roll develops by itself: NegPy crops and straightens every frame, then runs **Roll Analysis** so the frames match. Frames whose crop it is unsure of are selected when it finishes, so you can check them first. **Develop New Rolls** in Preferences turns this off.
 2.  On **Roll › Setup**, check **Setup** (what you scanned with).
-3.  On **Print › Geometry**, crop and straighten. Then run **Roll Analysis** on Roll › Setup, so the frames match.
+3.  On **Print › Geometry**, check the crop and straightening, and fix any frame by hand. After a change to many crops, run **Roll Analysis** on Roll › Setup again.
 4.  On the other **Print** tabs, set brightness and contrast (**Exposure**), detail and toning (**Look**), and remove dust (**Finish**).
 5.  Export on the **Export** tab.
 
@@ -271,6 +271,8 @@ Choose the part of the picture to keep, by hand or with Auto Crop.
 *   **Crop Offset** and **Rebate Trim** (fold under Mode): move the crop inside (positive) or outside (negative) the found edge, and set how far it cuts into the film border (Image only). 0% stops at the film edge and 100% at the picture edge; above 100% cuts into the picture to remove a white border.
 *   **Square First**: straightens the frame to its film edges before Auto Crop crops it.
 *   **Crop All Frames** (Image only): crops every frame together. Clear frames help unclear ones, and crops you drew stay.
+
+In a film holder, Crop All Frames straightens each picture by its own frame line, so a strip askew in a straight holder comes out square. It also crops in past the holder's edges and clips, which print as white blocks, by up to 12% of the frame.
 
 Auto Crop needs the scanner light or holder to be the brightest part of the scan. It leaves a frame alone when the picture is as bright as the light, or when the next frame fills a large part of one side. Crop such a frame by hand, or use **Film edge** and trim in.
 
@@ -733,10 +735,14 @@ The **Export** button is at the bottom of the tab. Above it, **File** holds the 
 
 Its arrow picks what to export: this frame (`Ctrl+E`), the selected frames or all visible frames. NegPy asks first when a batch holds unedited frames.
 
+In NegPy Silver Edition the arrow has a fourth choice, **Roll, Every Preset**, and it is the default: **Export Roll Set** writes every visible frame once per enabled preset. With the two presets Silver Edition starts with, that is a flat master and a toned 16-bit TIFF of each frame.
+
 <!-- panel:export_presets -->
 ### Presets
 
 Saved export recipes: format, size, color, folder and file name. Turn on the ones you want, and **Export Presets** writes each frame once per preset. **Manage** edits them. Presets do not work with Linear output.
+
+**Keep Toning** (in Manage) writes each frame's toning. Off, the preset writes the same print untoned, so one export can hold a neutral file beside a toned one. NegPy Silver Edition starts with two presets: **Flat Master TIFF** (`name_flat.tif`, the Flat output intent) and **Toned TIFF** (`name_toned.tif`), both 16-bit, full size, in an `export` folder beside the scans.
 
 <!-- panel:export_alongside -->
 ### Alongside Exports
@@ -902,6 +908,7 @@ Shows the whole strip, to place and pick the frames before the scan. **Apply Fra
 *   **Search by Meaning**: find frames by description (§2).
 *   **Update Thumbnails Automatically**: renders out-of-date thumbnails again in the background, when a roll opens and after a change to many frames. Off (the default), the frames get an amber dot until you use **Update Thumbnails**.
 *   **Measure Roll Average Automatically**: measures the roll average in the background when a frame is new or its crop or Metering changes. On is the default. Off, the average changes only when you run **Roll Analysis**.
+*   **Develop New Rolls**: when a roll with no edits opens, crops and straightens every frame, then runs **Roll Analysis** without asking. On is the default in NegPy Silver Edition.
 *   **Preview size**: the canvas resolution. Higher is sharper and uses more memory.
 *   **Preview cache**, **Preview cache limit**, **HQ buffers** and **Rendered frames**: how much memory NegPy uses. Each row shows the recommendation for this computer. You can set a higher value, and the hint then turns amber.
 *   **GPU texture cap**: the largest image the GPU loads at once. At 0, an integrated GPU uses 6144 px and other GPUs have no limit. A value here replaces that limit. Lower it if exports run out of GPU memory.

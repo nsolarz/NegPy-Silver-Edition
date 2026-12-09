@@ -88,7 +88,7 @@ Die Falte **Messwerte** enthält Zahlen zum Scan. Ein bernsteinfarbener Wert ist
 *   **Reparatur**: Anteil des Bildes, den die Staubentfernung neu geschrieben hat.
 *   **Gamut**: Anteil, den der Proof-Drucker nicht drucken kann, solange du einen Softproof nutzt.
 
-<!-- panel:autocrop src:3047f00d -->
+<!-- panel:autocrop src:58371cfc -->
 ### 4.1 Zuschnitt
 
 Wähle den Teil des Bildes, der bleibt, von Hand oder mit dem Auto-Zuschnitt.
@@ -101,6 +101,8 @@ Wähle den Teil des Bildes, der bleibt, von Hand oder mit dem Auto-Zuschnitt.
 *   **Zuschnitt-Versatz** und **Randbeschnitt** (Falte unter Modus): verschieben den Zuschnitt nach innen (positiv) oder außen (negativ) gegenüber dem gefundenen Rand und legen fest, wie weit er in den Filmrand schneidet (Nur Bild). 0% hält am Filmrand an, 100% am Bildrand. Über 100% schneidet ins Bild, um einen weißen Rand zu entfernen.
 *   **Erst ausrichten**: richtet das Bild an seinen Filmkanten aus, bevor der Auto-Zuschnitt es zuschneidet.
 *   **Alle Bilder zuschneiden** (Nur Bild): schneidet alle Bilder zusammen zu. Klare Bilder helfen unklaren, und gezeichnete Zuschnitte bleiben.
+
+In einem Filmhalter richtet **Alle Bilder zuschneiden** jedes Bild an seiner eigenen Bildkante aus, sodass ein schief im geraden Halter liegender Streifen gerade herauskommt. Außerdem schneidet es über die Kanten und Klammern des Halters hinaus nach innen, die als weiße Blöcke gedruckt würden, um bis zu 12 % des Bildes.
 
 Der Auto-Zuschnitt braucht die Scannerlichtquelle oder den Halter als hellsten Teil des Scans. Er lässt ein Bild unverändert, wenn das Bild so hell ist wie die Lichtquelle oder das nächste Bild einen großen Teil einer Seite füllt. Schneide ein solches Bild von Hand zu oder nutze **Filmrand** und schneide nach innen.
 
@@ -499,10 +501,12 @@ Gespeicherte Metadatensätze, zum Beispiel eine Kamera mit Objektiv und Film. Si
 
 Eine Filmsorte legt das Format fest. Setze ein Format wie `6×7` daher nach der Filmsorte.
 
-<!-- panel:export_presets src:b7511145 -->
+<!-- panel:export_presets src:1bba8bcc -->
 ### Vorgaben
 
 Gespeicherte Export-Rezepte: Format, Größe, Farbe, Ordner und Dateiname. Schalte die gewünschten ein, dann schreibt **Vorgaben exportieren** jedes Bild einmal pro Vorgabe. **Verwalten** bearbeitet sie. Vorgaben funktionieren nicht mit linearer Ausgabe.
+
+**Tonung behalten** (unter Verwalten) schreibt die Tonung jedes Bildes. Aus schreibt die Vorgabe denselben Abzug ungetönt, sodass ein Export eine neutrale Datei neben einer getönten enthalten kann. NegPy Silver Edition beginnt mit zwei Vorgaben: **Flacher Master (TIFF)** (`name_flat.tif`, die Ausgabeart Flach) und **Getöntes TIFF** (`name_toned.tif`), beide 16 Bit, volle Größe, in einem Ordner `export` neben den Scans.
 
 <!-- panel:export_alongside src:ef285087 -->
 ### Begleitexporte

@@ -28,6 +28,7 @@ from negpy.features.geometry.logic import (
     measure_film_border,
     measure_film_edges,
 )
+from negpy.features.geometry.holder import border_holder, holder_opening, peel_holder, picture_tilt
 from negpy.features.geometry.models import FINE_ROTATION_LIMIT
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
@@ -51,6 +52,15 @@ _MIN_FITTED_ANGLES = 3
 # because a fit can still lock onto the wrong edge, and one that disagrees with every other
 # frame by more than this probably has.
 _CONFIRMED_ANGLE_TOL = 2.5
+# A picture tilt read from the frame lines replaces the film box's angle when the two differ by
+# more than this. The box is the holder's opening when the film sits in a holder, and that stays
+# square on the scan however the film leans inside it.
+_PICTURE_TILT_DELTA = 0.1
+# Confidence of a film box read from the holder's window, on a frame where the detector found
+# none. Under _TRUSTED_CONFIDENCE, so it never shapes the roll template and the template still
+# corrects it when it sits far off, but above the Develop Roll review line: a window the holder
+# draws is better evidence than the roll's average position.
+_HOLDER_BOX_CONFIDENCE = 0.55
 # Confidence given to a frame whose rect is the threshold box rather than a detected film
 # box. Low: the box is the frame, and every real measurement on it came from the border walk.
 _FALLBACK_CONFIDENCE = 0.30
@@ -102,6 +112,9 @@ class CropEvidence:
     # ever uses it -- see _threshold_fallback_frames.
     fallback_roi: ROI | None = None
     reason: str = ""
+    # Opaque regions connected to the scan border (holder, clips, tabs) on the deskewed canvas,
+    # at canvas_shape. None when the frame had none. resolve_roll_crops peels the crop off them.
+    holder_mask: np.ndarray | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -233,6 +246,27 @@ def _no_box_evidence(
     )
 
 
+def _holder_box(image: ImageBuffer, detection: AutocropDetection) -> AutocropDetection | None:
+    """*detection* given the holder's window as its film box, or None when the scan shows no
+    holder window. A holder that covers everything outside the film hides the light bed the
+    film detector looks for, and its window is the same box the detector finds on the frames
+    where it succeeds."""
+    opening = holder_opening(border_holder(_detection_luma(image)))
+    if opening is None:
+        return None
+    return AutocropDetection(
+        roi=opening,
+        correction_angle=0.0,
+        confidence=_HOLDER_BOX_CONFIDENCE,
+        supported_sides=frozenset(),
+        supported_corners=frozenset(),
+        evidence_sources=(*detection.evidence_sources, "holder_window"),
+        geometry_score=0.0,
+        vertical_edge_contrast=detection.vertical_edge_contrast,
+        vertical_edge_profile=np.asarray(detection.vertical_edge_profile, dtype=np.float32),
+    )
+
+
 def detect_crop_candidate(
     key: str,
     image: ImageBuffer,
@@ -274,6 +308,8 @@ def detect_crop_candidate(
         )
 
     initial = detect_film_bounds_with_confidence(image)
+    if initial.roi is None:
+        initial = _holder_box(image, initial) or initial
     correction = float(initial.correction_angle) if initial.roi is not None else 0.0
     if not np.isfinite(correction) or abs(correction) > _MAX_AUTOMATIC_DESKEW:
         correction = 0.0
@@ -295,9 +331,21 @@ def detect_crop_candidate(
         elif initial.roi is None:
             return _no_box_evidence(key, image, initial, 0.0, False, target_ratio, rebate_trim)
 
+    # The film box can be a holder's opening, square however the film leans in it. The frame
+    # line is the picture's own edge, so where two sides of it agree on another tilt, it wins.
+    # The box is still found at the box's own angle and carried over: found again at the
+    # picture's, the detector can settle on another edge and move the crop sideways.
+    picture_angle: float | None = None
+    if initial.roi is not None:
+        tilt = picture_tilt(_detection_luma(image), initial.roi)
+        if tilt is not None and abs(tilt - correction) > _PICTURE_TILT_DELTA:
+            picture_angle = float(np.clip(tilt, -_MAX_AUTOMATIC_DESKEW, _MAX_AUTOMATIC_DESKEW))
+
     corrected = apply_fine_rotation(image, correction) if abs(correction) > 1e-4 else image
     # The detector is deterministic, so an unrotated frame reuses its detection.
     final = initial if corrected is image else detect_film_bounds_with_confidence(corrected)
+    if final.roi is None:
+        final = _holder_box(corrected, final) or final
     if final.roi is None:
         if initial.roi is None:
             # Keeps the fallback payload: an opaque-holder roll's template rests on it.
@@ -315,6 +363,14 @@ def detect_crop_candidate(
             vertical_edge_profile=np.asarray(final.vertical_edge_profile, dtype=np.float32),
             reason="deskew_no_consensus",
         )
+
+    if picture_angle is not None:
+        shape = corrected.shape[:2]
+        rect = _map_rect_between_rotations(_normalized_roi(final.roi, shape), shape, correction, picture_angle)
+        corrected = apply_fine_rotation(image, picture_angle) if abs(picture_angle) > 1e-4 else image
+        final = replace(final, roi=_pixel_roi(rect, shape))
+        correction = picture_angle
+        angle_confident = True
 
     # The film box, not the exposed image area: only the measurement happens here, and
     # resolve_roll_crops decides using the whole roll.
@@ -339,6 +395,7 @@ def detect_crop_candidate(
         )
 
     confidence = float(np.clip(final.confidence, 0.0, 1.0))
+    holder = border_holder(lum)
     return CropEvidence(
         key=key,
         canvas_shape=corrected.shape[:2],
@@ -356,6 +413,7 @@ def detect_crop_candidate(
         vertical_edge_profile=np.asarray(final.vertical_edge_profile, dtype=np.float32),
         border=border,
         bright_border=bright_border,
+        holder_mask=holder if holder.any() else None,
     )
 
 
@@ -450,6 +508,12 @@ def build_roll_template(evidence: Sequence[CropEvidence]) -> RollCropTemplate | 
         trusted = []
     border, border_samples = _roll_border(evidence)
     from_fallback = False
+    if not trusted:
+        # A roll whose holder hides the light bed on every frame: the windows it draws are the
+        # film boxes the detector would have found.
+        trusted = [item for item in evidence if item.roi is not None and "holder_window" in item.evidence_sources]
+        if len(trusted) < _MIN_TRUSTED_FRAMES < len(evidence):
+            trusted = []
     if not trusted:
         trusted = _threshold_fallback_frames(evidence)
         from_fallback = True
@@ -765,6 +829,7 @@ def resolve_roll_crops(
             confidence = min(0.55, template.confidence * 0.72)
 
         angle = item.correction_angle
+        own_angle = angle
         angle_tol = max(0.55, 4.0 * template.angle_mad)
         # A confirmed fit outranks the roll outright. Tilt is not a roll constant: frames sit
         # in the holder however they were put there, and the measured spread runs past 3 degrees
@@ -800,7 +865,14 @@ def resolve_roll_crops(
         # A measured inset already lands on the rebate edge, so padding it back out by an
         # unrelated fraction would restore the rebate.
         pad_ratio = 0.0 if trimmed else safety_border
-        y1, y2, x1, x2 = add_uniform_safety_border(roi, item.canvas_shape, pad_ratio)
+        roi = add_uniform_safety_border(roi, item.canvas_shape, pad_ratio)
+        # Holder edges and clips left inside the crop print as white blocks. The mask was read
+        # at the frame's own angle, so a frame the roll re-rotated has none that lines up.
+        if item.holder_mask is not None and angle == own_angle:
+            peeled = peel_holder(item.holder_mask, roi)
+            if peeled != roi:
+                roi = _apply_target_ratio(peeled, item.canvas_shape, item.target_ratio)
+        y1, y2, x1, x2 = roi
         h, w = item.canvas_shape
         if y2 <= y1 or x2 <= x1:
             continue

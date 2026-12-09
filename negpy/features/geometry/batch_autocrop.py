@@ -62,8 +62,8 @@ _PICTURE_TILT_DELTA = 0.1
 # draws is better evidence than the roll's average position.
 _HOLDER_BOX_CONFIDENCE = 0.55
 # A clear base at or above this detection luminance (the bed is near 1.0) is one the border walk
-# reads; below it the frame line stands in. A holder scan's base reads ~0.98, a camera scan's ~0.8.
-_BRIGHT_BASE = 0.9
+# reads; below it the frame line stands in. A holder scan's base reads 0.91-0.97, a camera scan's ~0.77.
+_BRIGHT_BASE = 0.85
 # A frame line deeper than this share of the box is a line in the picture, not its edge.
 _MAX_FRAME_LINE_BORDER = 0.12
 # Nor may it move a side more than this past the measured border: a rebate is a few percent of

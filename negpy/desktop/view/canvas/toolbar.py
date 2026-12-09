@@ -1476,8 +1476,9 @@ class ActionToolbar(QWidget):
         """The bar's Export clicks the Export panel's button and opens its scope menu, so both share one scope."""
         self.btn_export.clicked.connect(source.click)
         self._export_menu.addActions(scope_menu.actions())
-        # The menu lists the current, selected and all-visible scopes in that order.
-        labels = (tr("Frame"), tr("Selected"), tr("Roll"))
+        # The menu lists the current, selected and all-visible scopes in that order, then Silver
+        # Edition's roll set (every visible frame once per enabled preset) where it has one.
+        labels = (tr("Frame"), tr("Selected"), tr("Roll"), tr("Roll Set"))[: len(scope_menu.actions())]
         width = 0
         for label in labels:
             self._show_export_scope(label)

@@ -28,6 +28,7 @@ from negpy.features.geometry.logic import (
     measure_film_border,
     measure_film_edges,
 )
+from negpy.features.geometry.holder import border_holder, peel_holder, picture_tilt
 from negpy.features.geometry.models import FINE_ROTATION_LIMIT
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
@@ -51,6 +52,10 @@ _MIN_FITTED_ANGLES = 3
 # because a fit can still lock onto the wrong edge, and one that disagrees with every other
 # frame by more than this probably has.
 _CONFIRMED_ANGLE_TOL = 2.5
+# A picture tilt read from the frame lines replaces the film box's angle when the two differ by
+# more than this. The box is the holder's opening when the film sits in a holder, and that stays
+# square on the scan however the film leans inside it.
+_PICTURE_TILT_DELTA = 0.3
 # Confidence given to a frame whose rect is the threshold box rather than a detected film
 # box. Low: the box is the frame, and every real measurement on it came from the border walk.
 _FALLBACK_CONFIDENCE = 0.30
@@ -102,6 +107,9 @@ class CropEvidence:
     # ever uses it -- see _threshold_fallback_frames.
     fallback_roi: ROI | None = None
     reason: str = ""
+    # Opaque regions connected to the scan border (holder, clips, tabs) on the deskewed canvas,
+    # at canvas_shape. None when the frame had none. resolve_roll_crops peels the crop off them.
+    holder_mask: np.ndarray | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -295,6 +303,14 @@ def detect_crop_candidate(
         elif initial.roi is None:
             return _no_box_evidence(key, image, initial, 0.0, False, target_ratio, rebate_trim)
 
+    # The film box can be a holder's opening, square however the film leans in it. The frame
+    # line is the picture's own edge, so where two sides of it agree on another tilt, it wins.
+    if initial.roi is not None:
+        tilt = picture_tilt(_detection_luma(image), initial.roi)
+        if tilt is not None and abs(tilt - correction) > _PICTURE_TILT_DELTA:
+            correction = float(np.clip(tilt, -_MAX_AUTOMATIC_DESKEW, _MAX_AUTOMATIC_DESKEW))
+            angle_confident = True
+
     corrected = apply_fine_rotation(image, correction) if abs(correction) > 1e-4 else image
     # The detector is deterministic, so an unrotated frame reuses its detection.
     final = initial if corrected is image else detect_film_bounds_with_confidence(corrected)
@@ -339,6 +355,7 @@ def detect_crop_candidate(
         )
 
     confidence = float(np.clip(final.confidence, 0.0, 1.0))
+    holder = border_holder(lum)
     return CropEvidence(
         key=key,
         canvas_shape=corrected.shape[:2],
@@ -356,6 +373,7 @@ def detect_crop_candidate(
         vertical_edge_profile=np.asarray(final.vertical_edge_profile, dtype=np.float32),
         border=border,
         bright_border=bright_border,
+        holder_mask=holder if holder.any() else None,
     )
 
 
@@ -765,6 +783,7 @@ def resolve_roll_crops(
             confidence = min(0.55, template.confidence * 0.72)
 
         angle = item.correction_angle
+        own_angle = angle
         angle_tol = max(0.55, 4.0 * template.angle_mad)
         # A confirmed fit outranks the roll outright. Tilt is not a roll constant: frames sit
         # in the holder however they were put there, and the measured spread runs past 3 degrees
@@ -800,7 +819,14 @@ def resolve_roll_crops(
         # A measured inset already lands on the rebate edge, so padding it back out by an
         # unrelated fraction would restore the rebate.
         pad_ratio = 0.0 if trimmed else safety_border
-        y1, y2, x1, x2 = add_uniform_safety_border(roi, item.canvas_shape, pad_ratio)
+        roi = add_uniform_safety_border(roi, item.canvas_shape, pad_ratio)
+        # Holder edges and clips left inside the crop print as white blocks. The mask was read
+        # at the frame's own angle, so a frame the roll re-rotated has none that lines up.
+        if item.holder_mask is not None and angle == own_angle:
+            peeled = peel_holder(item.holder_mask, roi)
+            if peeled != roi:
+                roi = _apply_target_ratio(peeled, item.canvas_shape, item.target_ratio)
+        y1, y2, x1, x2 = roi
         h, w = item.canvas_shape
         if y2 <= y1 or x2 <= x1:
             continue

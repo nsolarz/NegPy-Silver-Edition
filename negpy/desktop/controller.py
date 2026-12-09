@@ -120,6 +120,7 @@ from negpy.services.assets.capture_modes import BLEND, SINGLE, record_capture_mo
 from negpy.services.assets.composites import forget_composite, frame_count, part_paths, restore_maps, saved_composites, source_files
 from negpy.services.assets.triplets import applied_triplets, forget_triplets, saved_triplets
 from negpy.services.assets import rolls
+from negpy.edition import bw_only
 from negpy.services.assets.rehome import (
     folder_roll_missing,
     gone_member_paths,
@@ -2974,6 +2975,7 @@ class AppController(QObject):
             self.session.select_file(idx)
             self._start_next_asset_discovery()
             self._show_extras_notice()
+            QTimer.singleShot(0, self.maybe_develop_roll)
             return
 
         selected_pending_scan = False
@@ -5959,10 +5961,11 @@ class AppController(QObject):
         if not self._roll_needed(SCENES_NEED_A_ROLL):
             self._request_normalization(scene_id)
 
-    def _request_normalization(self, scene_id: Optional[str], *, cropped: bool = False, detect: bool = False) -> None:
+    def _request_normalization(self, scene_id: Optional[str], *, cropped: bool = False, detect: bool = False, confirm: bool = True) -> None:
         """A frame still waiting for Auto Crop would meter its film border, so those are cropped
         first and the analysis follows the crop run (cropped=True), without asking again.
-        Detect Scenes (detect=True) only proposes groups, so it does not ask at all."""
+        Detect Scenes (detect=True) only proposes groups, so it does not ask at all, and neither
+        does Develop Roll (confirm=False), which crops every frame first itself."""
         title = tr("Detect Scenes") if detect else tr("Roll Analysis") if scene_id is None else tr("Scene Analysis")
         if self._batch_busy(title):
             return
@@ -5972,7 +5975,7 @@ class AppController(QObject):
         if detect:
             # Detection reads the scan order, so the current sort (Scene, Date) must not reorder it.
             frames = sorted(frames, key=lambda f: f["name"].lower())
-        if not cropped and not detect and not self._confirm_normalization(frames, title, filtered=scene_id is None):
+        if confirm and not cropped and not detect and not self._confirm_normalization(frames, title, filtered=scene_id is None):
             return
         waiting = [] if cropped else [f for f in frames if self._waits_for_auto_crop(f)]
         if waiting and self.request_batch_auto_crop(assets=waiting):
@@ -5989,6 +5992,39 @@ class AppController(QObject):
         self._scene_queue = []
         self.set_status(tr("Starting {title}…", title=title))
         self._dispatch_normalization(scene_id, frames, detect=detect)
+
+    # Roll ids Develop Roll ran on, or found already edited, this session.
+    _developed_rolls: set = set()
+
+    def develop_new_rolls(self) -> bool:
+        """Develop Roll on open: on by default in Silver Edition, a Preferences switch."""
+        return bool(self.session.repo.get_global_setting("develop_new_rolls", bw_only()))
+
+    def maybe_develop_roll(self, attempt: int = 0) -> None:
+        """Develop a roll that has never been edited the first time it opens: Auto Crop every frame
+        that has no crop, then Roll Analysis, which saves the roll's baseline and turns its averages
+        on, so the frames open cropped and printing alike with Auto Density and Grade. A roll with
+        any saved edit is the user's work and is left alone. Waits while another batch runs."""
+        roll_id = self.state.active_roll_id
+        if not roll_id or roll_id in self._developed_rolls or not self.develop_new_rolls():
+            return
+        if self._active_batch is not None or self._discovery_running:
+            if attempt < 40:
+                QTimer.singleShot(1500, lambda: self.maybe_develop_roll(attempt + 1))
+            return
+        if self.state.active_roll_id != roll_id:
+            return
+        self._developed_rolls = self._developed_rolls | {roll_id}
+        frames = self._roll_analysis_frames()
+        repo = self.session.repo
+        if len(frames) < 2 or any(repo.load_file_settings(f["hash"]) is not None for f in frames):
+            return
+        self.set_status(tr("Developing the roll: cropping and matching {value}…", value=count_of(len(frames), "frame")))
+        uncropped = [f for f in frames if not has_manual_crop(self._config_for_batch_asset(f).geometry)]
+        if uncropped and self.request_batch_auto_crop(assets=uncropped):
+            self._analysis_after_crop = lambda: self._request_normalization(None, cropped=True, confirm=False)
+            return
+        self._request_normalization(None, cropped=True, confirm=False)
 
     def request_analyze_all_scenes(self) -> None:
         """Scene Analysis for every scene of the active roll with a loaded frame, one after another."""

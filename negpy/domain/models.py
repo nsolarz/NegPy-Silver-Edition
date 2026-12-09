@@ -3,7 +3,7 @@ import os
 import uuid
 
 from dataclasses import dataclass, field, asdict, replace
-from typing import Dict, Any, NamedTuple, Optional, TypeVar
+from typing import Dict, Any, List, NamedTuple, Optional, TypeVar
 from enum import Enum, StrEnum
 from negpy.features.process.models import ProcessConfig
 from negpy.features.exposure.models import ExposureConfig, RenderIntent
@@ -263,6 +263,10 @@ class ExportPreset:
     icc_input_path: Optional[str] = None
     icc_output_path: Optional[str] = None
 
+    # Off writes the print untoned, whatever toning the frame's edit holds, so one export can
+    # deliver a neutral print beside a toned one.
+    keep_toning: bool = True
+
     def __post_init__(self) -> None:
         self.export_fmt = coerce_enum(ExportFormat, migrate_export_fmt(self.export_fmt), ExportFormat.JPEG)
         self.export_resolution_mode = coerce_enum(ExportResolutionMode, self.export_resolution_mode, ExportResolutionMode.ORIGINAL)
@@ -300,12 +304,30 @@ class ExportPreset:
             "export_color_space": self.export_color_space,
             "icc_input_path": self.icc_input_path,
             "icc_output_path": self.icc_output_path,
+            "keep_toning": self.keep_toning,
         }
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "ExportPreset":
         known = cls.__dataclass_fields__.keys()
         return cls(**{k: v for k, v in d.items() if k in known})
+
+
+def silver_print_set() -> List[ExportPreset]:
+    """Silver Edition's two export presets: every frame as a neutral and a toned 16-bit TIFF,
+    full size, beside its scan. The toned file carries the frame's own toning."""
+    common = dict(
+        enabled=True,
+        export_fmt=ExportFormat.TIFF,
+        export_bit_depth=16,
+        export_resolution_mode=ExportResolutionMode.ORIGINAL,
+        output_mode=ExportPresetOutputMode.SUBFOLDER_OF_SOURCE,
+        output_subfolder="export",
+    )
+    return [
+        ExportPreset(name=tr("Neutral TIFF"), keep_toning=False, filename_pattern="{{ original_name }}", **common),
+        ExportPreset(name=tr("Toned TIFF"), keep_toning=True, filename_pattern="{{ original_name }}_toned", **common),
+    ]
 
 
 def preset_display_name(preset: ExportPreset) -> str:
@@ -617,6 +639,8 @@ def resolve_preset_export(
     params: WorkspaceConfig,
 ) -> tuple[WorkspaceConfig, ExportPreset]:
     """Return (pipeline_config, delivery_preset) for one preset-driven export task."""
+    if not preset.keep_toning:
+        params = replace(params, toning=ToningConfig())
     if preset.render_intent != RenderIntent.FLAT:
         return params, copy.copy(preset)
     return flat_master_config(params), flat_export_config(preset)

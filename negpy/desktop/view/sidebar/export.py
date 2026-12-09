@@ -1,3 +1,4 @@
+from negpy.edition import bw_only
 from negpy.kernel.system.i18n import tr
 import os
 from dataclasses import replace
@@ -1144,7 +1145,16 @@ class ExportSidebar(BaseSidebar):
 
     def _add_export_section(self) -> None:
         """Primary Export action: the menu arrow selects the sticky scope."""
-        menu, self._export_scope_actions = self._build_scope_menu(self._EXPORT_SCOPES, self._set_export_scope)
+        self._scopes = dict(self._EXPORT_SCOPES)
+        if bw_only():
+            # Silver Edition's one-click roll: each frame once per enabled preset, which by
+            # default writes a neutral and a toned 16-bit TIFF.
+            self._scopes["roll_set"] = (
+                tr("Roll, Every Preset"),
+                tr("Export Roll Set"),
+                tr("Export every visible frame once per enabled preset, such as a neutral and a toned TIFF"),
+            )
+        menu, self._export_scope_actions = self._build_scope_menu(self._scopes, self._set_export_scope)
         self._export_menu = menu
 
         container, self.export_main_btn, self.export_menu_btn = make_split_button(tr("Export"), "mdi6.export-variant", menu, primary=True)
@@ -1152,13 +1162,14 @@ class ExportSidebar(BaseSidebar):
         self.export_menu_btn.setToolTip(tr("Choose what the Export button does"))
         self.layout.addWidget(container)
 
-        saved = self.controller.session.repo.get_global_setting("export_scope", "current")
+        default = "roll_set" if "roll_set" in self._scopes else "current"
+        saved = self.controller.session.repo.get_global_setting("export_scope", default)
         saved = self._RETIRED_EXPORT_SCOPES.get(saved, saved)
-        self._set_export_scope(saved if saved in self._EXPORT_SCOPES else "current", persist=False)
+        self._set_export_scope(saved if saved in self._scopes else default, persist=False)
 
     def _set_export_scope(self, key: str, persist: bool = True) -> None:
         self._export_scope = key
-        _label, btn_label, tooltip = self._EXPORT_SCOPES[key]
+        _label, btn_label, tooltip = self._scopes[key]
         self._export_scope_actions[key].setChecked(True)
         self.export_main_btn.setText(icon_text(btn_label))
         self.export_main_btn.setToolTip(tooltip_with_shortcut(tooltip, self._EXPORT_SCOPE_SHORTCUTS.get(key)))
@@ -1174,7 +1185,7 @@ class ExportSidebar(BaseSidebar):
         self._flush_export_settings()
         if self.state.linear_output:
             scope = self._export_scope
-            if scope == "all":
+            if scope in ("all", "roll_set"):
                 files = [
                     self.state.uploaded_files[i]
                     for i in self.controller.session.asset_model.visible_actual_indices_ordered()
@@ -1192,7 +1203,9 @@ class ExportSidebar(BaseSidebar):
                 self.controller.request_linear_output_export()
             return
         scope = self._export_scope
-        if scope == "selected":
+        if scope == "roll_set":
+            self.controller.request_preset_batch_export()
+        elif scope == "selected":
             self.controller.request_export_selected()
         elif scope == "all":
             self.controller.request_batch_export()

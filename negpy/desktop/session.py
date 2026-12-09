@@ -1208,6 +1208,7 @@ class DesktopSessionManager(QObject):
             self.state.bake_on_export = bool(saved_bake_export)
 
         self.state.export_presets = self.repo.load_export_presets()
+        self._seed_silver_print_set()
         self.state.config = self._empty_session_config()
 
     def _invalidate_search_facts(self) -> None:
@@ -1350,6 +1351,21 @@ class DesktopSessionManager(QObject):
         self.repo.save_global_setting("proof_ink_black", self.state.proof_ink_black)
         self.repo.save_global_setting("proof_gamut_warning", self.state.proof_gamut_warning)
         self.repo.save_global_setting("proof_conditions", self.state.proof_conditions)
+
+    def _seed_silver_print_set(self) -> None:
+        """Silver Edition adds its Neutral and Toned TIFF presets once, beside presets saved before
+        it had them. Deleting them later is final: the flag keeps them from coming back."""
+        from negpy.domain.models import silver_print_set
+        from negpy.edition import bw_only
+
+        if not bw_only() or self.repo.get_global_setting("silver_print_set_seeded", False):
+            return
+        names = {p.name for p in self.state.export_presets}
+        added = [p for p in silver_print_set() if p.name not in names]
+        if added and self.repo.get_global_setting("export_presets", default=None) is not None:
+            self.state.export_presets = [*self.state.export_presets, *added]
+            self.repo.save_export_presets(self.state.export_presets)
+        self.repo.save_global_setting("silver_print_set_seeded", True)
 
     def save_export_presets(self) -> None:
         """Persists current export presets."""

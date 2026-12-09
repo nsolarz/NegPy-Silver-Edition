@@ -568,9 +568,12 @@ class StorageRepository(IRepository):
         self.save_global_setting("export_presets", [p.to_dict() for p in presets])
 
     def load_export_presets(self) -> List[ExportPreset]:
-        from negpy.domain.models import ExportFormat, ExportResolutionMode
+        from negpy.domain.models import ExportFormat, ExportResolutionMode, silver_print_set
+        from negpy.edition import bw_only
 
         raw = self.get_global_setting("export_presets", default=None)
+        if raw is None and bw_only():
+            return silver_print_set()
         if raw is None:
             return [
                 ExportPreset(

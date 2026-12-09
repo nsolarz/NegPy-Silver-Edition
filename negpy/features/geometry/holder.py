@@ -1,0 +1,234 @@
+"""Film-holder awareness for Auto Crop: the picture's own tilt, and the holder blocks left inside a crop.
+
+A holder is opaque, so on a negative scan it reads near the sensor's black level and prints as
+solid white. Two things follow that the film-box detector does not handle:
+
+* Film sits in a holder slightly askew. The holder's edges are straight on the scan, so a tilt
+  read from the film box (the holder's opening) is zero while the picture leans. The picture
+  tilt is read here from the frame line instead, the step from the bright film base down to the
+  picture, which the holder never shares.
+* Once the picture is squared, the holder's straight edge leans the other way and its corners
+  show as white wedges along the crop. Clips and tabs show as white blocks. Both are cut by
+  peeling the crop's edges inward until no opaque region that reaches the scan's border is
+  left inside it.
+
+Everything here reads detection luminance (light bed near 1.0, see logic._detection_luma) and
+works in its pixel space. numpy only.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from negpy.domain.types import ROI
+
+# Holder plastic and metal pass no light: below this a pixel is holder (or the densest highlight
+# a negative can carry, which border connectivity tells apart). A scanner's dark noise and flare
+# lift it, so the level is read per scan from the holder itself where one touches the border,
+# between these bounds.
+HOLDER_LEVEL = 0.03
+_MAX_HOLDER_LEVEL = 0.08
+# Border pixels darker than this are candidate holder when reading its level.
+_HOLDER_PROBE = 0.1
+# The level sits this far above the holder's typical reading, to take in its noise.
+_HOLDER_HEADROOM = 1.6
+# A frame-line step must fall at least this far, in detection luminance, over EDGE_SPAN pixels.
+_MIN_EDGE_STEP = 0.12
+_EDGE_SPAN = 2
+# Each side's frame line is searched in this outer fraction of the box.
+_SEARCH_BAND = 0.3
+# Columns (or rows) this close to a box corner can hold the neighbouring side's line.
+_CORNER_SKIP = 0.06
+# A fitted line must explain this share of its side's columns within _INLIER_PX pixels.
+_MIN_INLIERS = 0.6
+_INLIER_PX = 2.0
+# Two sides whose tilts differ by more than this are not reading the same frame.
+_SIDE_AGREEMENT = 0.35
+# Tilts above this are a frame put in sideways or a bent edge, not a holder tilt.
+_MAX_TILT = 8.0
+# A peeled edge moves at most this share of its side; past it the "block" is picture.
+_MAX_PEEL = 0.12
+# A boundary line with fewer holder pixels than this share of its length is clean.
+_CLEAN_LINE = 0.004
+
+
+def _box_blur_1d(values: np.ndarray, radius: int, axis: int) -> np.ndarray:
+    if radius <= 0:
+        return values
+    kernel = np.ones(2 * radius + 1, dtype=np.float32) / (2 * radius + 1)
+    return np.apply_along_axis(lambda v: np.convolve(v, kernel, mode="same"), axis, values)
+
+
+def _edge_points(band: np.ndarray, holder: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per column of *band* (rows run from the film's outer edge inward), the row where the
+    luminance falls hardest from film base into the picture. Columns with no such fall, or whose
+    fall starts on holder, give no point."""
+    rows, cols = band.shape
+    if rows <= 2 * _EDGE_SPAN + 1 or cols < 8:
+        return np.empty(0), np.empty(0)
+    smooth = _box_blur_1d(band, 2, axis=1)
+    step = smooth[2 * _EDGE_SPAN :, :] - smooth[: -2 * _EDGE_SPAN, :]
+    row = np.argmin(step, axis=0)
+    depth = step[row, np.arange(cols)]
+    above = holder[np.clip(row, 0, rows - 1), np.arange(cols)]
+    ok = (depth <= -_MIN_EDGE_STEP) & ~above
+    skip = int(round(cols * _CORNER_SKIP))
+    ok[:skip] = False
+    ok[cols - skip :] = False
+    xs = np.nonzero(ok)[0].astype(np.float64)
+    ys = row[ok].astype(np.float64) + _EDGE_SPAN
+    return xs, ys
+
+
+def _robust_slope(xs: np.ndarray, ys: np.ndarray, span: int) -> float | None:
+    """Theil-Sen slope of (xs, ys) when the line explains most of the side, else None."""
+    if xs.size < max(12, span * 0.3):
+        return None
+    order = np.argsort(xs)
+    xs, ys = xs[order], ys[order]
+    # Pairs half the side apart: their slopes are long baselines, robust to a step in the edge.
+    half = xs.size // 2
+    dx = xs[half:] - xs[: xs.size - half]
+    dy = ys[half:] - ys[: ys.size - half]
+    keep = dx > 0
+    if not keep.any():
+        return None
+    slope = float(np.median(dy[keep] / dx[keep]))
+    intercept = float(np.median(ys - slope * xs))
+    inliers = np.abs(ys - (intercept + slope * xs)) <= _INLIER_PX
+    if inliers.mean() < _MIN_INLIERS or (xs[inliers].max() - xs[inliers].min()) < span * 0.4:
+        return None
+    # Refit on the inliers alone.
+    xi, yi = xs[inliers], ys[inliers]
+    return float(np.polyfit(xi, yi, 1)[0])
+
+
+def picture_tilt(lum: np.ndarray, roi: ROI) -> float | None:
+    """The picture's tilt inside the film box *roi*, in degrees, as the correction that squares it
+    (the sign apply_fine_rotation takes), or None when no two frame lines agree.
+
+    Each side's frame line is the hardest fall from bright film base into the picture within
+    the outer _SEARCH_BAND of the box. A side reads only where the fall does not start on holder.
+    """
+    y1, y2, x1, x2 = (int(v) for v in roi)
+    sub = np.asarray(lum[y1:y2, x1:x2], dtype=np.float32)
+    h, w = sub.shape[:2]
+    if h < 40 or w < 40:
+        return None
+    holder = sub < (holder_level(lum) or HOLDER_LEVEL)
+    bh, bw = max(8, int(h * _SEARCH_BAND)), max(8, int(w * _SEARCH_BAND))
+
+    angles: list[float] = []
+    # (band, its holder mask, span, sign): a slope read in the band's own frame turns into the
+    # image's angle by this sign, since bottom and right bands run reversed.
+    sides = (
+        (sub[:bh, :], holder[:bh, :], w, 1.0),
+        (sub[::-1, :][:bh, :], holder[::-1, :][:bh, :], w, -1.0),
+        (sub.T[:bw, :], holder.T[:bw, :], h, -1.0),
+        (sub.T[::-1, :][:bw, :], holder.T[::-1, :][:bw, :], h, 1.0),
+    )
+    for band, mask, span, sign in sides:
+        xs, ys = _edge_points(band, mask)
+        slope = _robust_slope(xs, ys, span)
+        if slope is not None:
+            angles.append(sign * math.degrees(math.atan(slope)))
+    if not angles:
+        return None
+    angles.sort()
+    median = float(np.median(angles))
+    agreeing = [a for a in angles if abs(a - median) <= _SIDE_AGREEMENT]
+    if len(agreeing) < 2:
+        return None
+    tilt = float(np.mean(agreeing))
+    if abs(tilt) > _MAX_TILT:
+        return None
+    return tilt
+
+
+def holder_level(lum: np.ndarray) -> float | None:
+    """The luminance below which this scan's holder lies, or None when nothing opaque touches the
+    scan's border (no holder in shot)."""
+    lum = np.asarray(lum, dtype=np.float32)
+    ring = np.concatenate([lum[0, :], lum[-1, :], lum[:, 0], lum[:, -1]])
+    dark = ring[ring < _HOLDER_PROBE]
+    # A few dark pixels are noise or a dust speck, not a holder edge.
+    if dark.size < max(8, ring.size * 0.02):
+        return None
+    return float(np.clip(np.median(dark) * _HOLDER_HEADROOM, HOLDER_LEVEL, _MAX_HOLDER_LEVEL))
+
+
+def border_holder(lum: np.ndarray) -> np.ndarray:
+    """Opaque pixels connected to the scan's border: the holder, and any clip or tab on it.
+
+    Dense highlights inside the picture read as dark as holder on a negative, but the bright
+    film base around the picture keeps them apart from the border, so they are left out."""
+    level = holder_level(lum)
+    if level is None:
+        return np.zeros(np.shape(lum)[:2], dtype=bool)
+    opaque = np.asarray(lum, dtype=np.float32) < level
+    seen = np.zeros_like(opaque)
+    seen[0, :] = opaque[0, :]
+    seen[-1, :] = opaque[-1, :]
+    seen[:, 0] = opaque[:, 0]
+    seen[:, -1] = opaque[:, -1]
+    # Grow inside the opaque mask until it stops: a 4-connected flood fill by shifts.
+    for _ in range(max(opaque.shape) * 2):
+        grown = seen.copy()
+        grown[1:, :] |= seen[:-1, :]
+        grown[:-1, :] |= seen[1:, :]
+        grown[:, 1:] |= seen[:, :-1]
+        grown[:, :-1] |= seen[:, 1:]
+        grown &= opaque
+        if np.array_equal(grown, seen):
+            break
+        seen = grown
+    return seen
+
+
+def peel_holder(holder: np.ndarray, roi: ROI) -> ROI:
+    """Move the crop's edges inward until no holder is left inside it.
+
+    Each step drops whichever boundary line holds the largest share of holder, so a corner
+    wedge is cut from the side where it costs least picture. An edge that would move more than
+    _MAX_PEEL of its side found picture, not a clip, and is put back. Returns *roi* unchanged
+    when the crop holds no holder."""
+    y1, y2, x1, x2 = (int(v) for v in roi)
+    h0, w0 = y2 - y1, x2 - x1
+    if h0 < 8 or w0 < 8:
+        return roi
+    limit_y, limit_x = int(h0 * _MAX_PEEL), int(w0 * _MAX_PEEL)
+    top = bottom = left = right = 0
+    while True:
+        cy1, cy2, cx1, cx2 = y1 + top, y2 - bottom, x1 + left, x2 - right
+        if cy2 - cy1 < 8 or cx2 - cx1 < 8:
+            return roi
+        shares = {
+            "top": holder[cy1, cx1:cx2].mean() if top < limit_y else 0.0,
+            "bottom": holder[cy2 - 1, cx1:cx2].mean() if bottom < limit_y else 0.0,
+            "left": holder[cy1:cy2, cx1].mean() if left < limit_x else 0.0,
+            "right": holder[cy1:cy2, cx2 - 1].mean() if right < limit_x else 0.0,
+        }
+        side = max(shares, key=lambda k: shares[k])
+        if shares[side] <= _CLEAN_LINE:
+            break
+        if side == "top":
+            top += 1
+        elif side == "bottom":
+            bottom += 1
+        elif side == "left":
+            left += 1
+        else:
+            right += 1
+    # An edge that ran to its cap found no end to the opaque run: that is dark picture reaching
+    # the frame edge (a slide's shadows), not a clip, so it keeps its place.
+    if top >= limit_y:
+        top = 0
+    if bottom >= limit_y:
+        bottom = 0
+    if left >= limit_x:
+        left = 0
+    if right >= limit_x:
+        right = 0
+    return y1 + top, y2 - bottom, x1 + left, x2 - right

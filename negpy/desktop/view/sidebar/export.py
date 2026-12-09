@@ -1148,11 +1148,11 @@ class ExportSidebar(BaseSidebar):
         self._scopes = dict(self._EXPORT_SCOPES)
         if bw_only():
             # Silver Edition's one-click roll: each frame once per enabled preset, which by
-            # default writes a neutral and a toned 16-bit TIFF.
+            # default writes a flat master and a toned 16-bit TIFF.
             self._scopes["roll_set"] = (
                 tr("Roll, Every Preset"),
                 tr("Export Roll Set"),
-                tr("Export every visible frame once per enabled preset, such as a neutral and a toned TIFF"),
+                tr("Export every visible frame once per enabled preset, such as a flat master and a toned TIFF"),
             )
         menu, self._export_scope_actions = self._build_scope_menu(self._scopes, self._set_export_scope)
         self._export_menu = menu

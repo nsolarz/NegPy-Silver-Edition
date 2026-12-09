@@ -314,8 +314,9 @@ class ExportPreset:
 
 
 def silver_print_set() -> List[ExportPreset]:
-    """Silver Edition's two export presets: every frame as a neutral and a toned 16-bit TIFF,
-    full size, beside its scan. The toned file carries the frame's own toning."""
+    """Silver Edition's two export presets: every frame as a flat master and a toned 16-bit
+    TIFF, full size, beside its scan. The flat master is the low-contrast file for editing
+    elsewhere; the toned file is the print with the frame's own toning."""
     common = dict(
         enabled=True,
         export_fmt=ExportFormat.TIFF,
@@ -325,7 +326,13 @@ def silver_print_set() -> List[ExportPreset]:
         output_subfolder="export",
     )
     return [
-        ExportPreset(name=tr("Neutral TIFF"), keep_toning=False, filename_pattern="{{ original_name }}", **common),
+        ExportPreset(
+            name=tr("Flat Master TIFF"),
+            render_intent=RenderIntent.FLAT,
+            keep_toning=False,
+            filename_pattern="{{ original_name }}_flat",
+            **common,
+        ),
         ExportPreset(name=tr("Toned TIFF"), keep_toning=True, filename_pattern="{{ original_name }}_toned", **common),
     ]
 

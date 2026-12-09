@@ -1352,20 +1352,43 @@ class DesktopSessionManager(QObject):
         self.repo.save_global_setting("proof_gamut_warning", self.state.proof_gamut_warning)
         self.repo.save_global_setting("proof_conditions", self.state.proof_conditions)
 
+    # The first set's neutral preset, as it was seeded. A saved copy still equal to it was never
+    # edited, so the second seeding swaps it for the flat master that replaced it.
+    _FIRST_NEUTRAL_PRESET = {
+        "enabled": True,
+        "keep_toning": False,
+        "filename_pattern": "{{ original_name }}",
+        "output_subfolder": "export",
+    }
+
     def _seed_silver_print_set(self) -> None:
-        """Silver Edition adds its Neutral and Toned TIFF presets once, beside presets saved before
-        it had them. Deleting them later is final: the flag keeps them from coming back."""
-        from negpy.domain.models import silver_print_set
+        """Silver Edition adds its Flat Master and Toned TIFF presets once, beside presets saved
+        before it had them. Deleting them later is final: the flag keeps them from coming back."""
+        from negpy.domain.models import RenderIntent, silver_print_set
         from negpy.edition import bw_only
 
-        if not bw_only() or self.repo.get_global_setting("silver_print_set_seeded", False):
+        if not bw_only() or self.repo.get_global_setting("silver_print_set_seeded_v2", False):
             return
+        if self.repo.get_global_setting("silver_print_set_seeded", False):
+            kept = [
+                p
+                for p in self.state.export_presets
+                if not (
+                    p.render_intent != RenderIntent.FLAT
+                    and all(p.to_dict().get(k) == v for k, v in self._FIRST_NEUTRAL_PRESET.items())
+                    and p.export_bit_depth == 16
+                )
+            ]
+            if len(kept) != len(self.state.export_presets):
+                self.state.export_presets = kept
+                self.repo.save_export_presets(kept)
         names = {p.name for p in self.state.export_presets}
         added = [p for p in silver_print_set() if p.name not in names]
         if added and self.repo.get_global_setting("export_presets", default=None) is not None:
             self.state.export_presets = [*self.state.export_presets, *added]
             self.repo.save_export_presets(self.state.export_presets)
         self.repo.save_global_setting("silver_print_set_seeded", True)
+        self.repo.save_global_setting("silver_print_set_seeded_v2", True)
 
     def save_export_presets(self) -> None:
         """Persists current export presets."""

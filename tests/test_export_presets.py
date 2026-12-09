@@ -506,14 +506,54 @@ def test_keep_toning_round_trips():
     assert ExportPreset.from_dict({"name": "old"}).keep_toning is True
 
 
-def test_silver_print_set_is_a_neutral_and_a_toned_16_bit_tiff():
+def test_silver_print_set_is_a_flat_master_and_a_toned_16_bit_tiff():
     from negpy.domain.models import silver_print_set
 
-    neutral, toned = silver_print_set()
-    for preset in (neutral, toned):
+    flat, toned = silver_print_set()
+    for preset in (flat, toned):
         assert preset.export_fmt == ExportFormat.TIFF
         assert preset.export_bit_depth == 16
         assert preset.export_resolution_mode == ExportResolutionMode.ORIGINAL
         assert preset.enabled
-    assert not neutral.keep_toning and toned.keep_toning
-    assert neutral.filename_pattern != toned.filename_pattern
+    assert flat.render_intent == RenderIntent.FLAT
+    assert toned.render_intent == RenderIntent.PRINT and toned.keep_toning
+    assert flat.filename_pattern != toned.filename_pattern
+
+
+def test_the_first_seeded_neutral_preset_gives_way_to_the_flat_master():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from negpy.desktop.session import DesktopSessionManager
+    from negpy.domain.models import silver_print_set
+
+    first_neutral = ExportPreset(
+        name="Neutral TIFF",
+        enabled=True,
+        export_fmt=ExportFormat.TIFF,
+        export_bit_depth=16,
+        export_resolution_mode=ExportResolutionMode.ORIGINAL,
+        output_mode=ExportPresetOutputMode.SUBFOLDER_OF_SOURCE,
+        output_subfolder="export",
+        keep_toning=False,
+        filename_pattern="{{ original_name }}",
+    )
+    mine = ExportPreset(name="Web JPEG")
+    toned = silver_print_set()[1]
+    settings = {"silver_print_set_seeded": True, "export_presets": [{}]}
+    repo = MagicMock()
+    repo.get_global_setting.side_effect = lambda key, default=None: settings.get(key, default)
+    fake = SimpleNamespace(
+        repo=repo,
+        state=SimpleNamespace(export_presets=[mine, first_neutral, toned]),
+        _FIRST_NEUTRAL_PRESET=DesktopSessionManager._FIRST_NEUTRAL_PRESET,
+    )
+
+    from unittest.mock import patch
+
+    with patch("negpy.edition.bw_only", return_value=True):
+        DesktopSessionManager._seed_silver_print_set(fake)
+
+    names = [p.name for p in fake.state.export_presets]
+    assert names == ["Web JPEG", toned.name, "Flat Master TIFF"]
+    repo.save_global_setting.assert_any_call("silver_print_set_seeded_v2", True)

@@ -735,14 +735,14 @@ The **Export** button is at the bottom of the tab. Above it, **File** holds the 
 
 Its arrow picks what to export: this frame (`Ctrl+E`), the selected frames or all visible frames. NegPy asks first when a batch holds unedited frames.
 
-In NegPy Silver Edition the arrow has a fourth choice, **Roll, Every Preset**, and it is the default: **Export Roll Set** writes every visible frame once per enabled preset. With the two presets Silver Edition starts with, that is a neutral and a toned 16-bit TIFF of each frame.
+In NegPy Silver Edition the arrow has a fourth choice, **Roll, Every Preset**, and it is the default: **Export Roll Set** writes every visible frame once per enabled preset. With the two presets Silver Edition starts with, that is a flat master and a toned 16-bit TIFF of each frame.
 
 <!-- panel:export_presets -->
 ### Presets
 
 Saved export recipes: format, size, color, folder and file name. Turn on the ones you want, and **Export Presets** writes each frame once per preset. **Manage** edits them. Presets do not work with Linear output.
 
-**Keep Toning** (in Manage) writes each frame's toning. Off, the preset writes the same print untoned, so one export can hold a neutral file beside a toned one. NegPy Silver Edition starts with two such presets: **Neutral TIFF** (`name.tif`) and **Toned TIFF** (`name_toned.tif`), both 16-bit, full size, in an `export` folder beside the scans.
+**Keep Toning** (in Manage) writes each frame's toning. Off, the preset writes the same print untoned, so one export can hold a neutral file beside a toned one. NegPy Silver Edition starts with two presets: **Flat Master TIFF** (`name_flat.tif`, the Flat output intent) and **Toned TIFF** (`name_toned.tif`), both 16-bit, full size, in an `export` folder beside the scans.
 
 <!-- panel:export_alongside -->
 ### Alongside Exports

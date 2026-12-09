@@ -731,12 +731,12 @@ Il pulsante **Esporta** è in fondo alla scheda. Sopra di esso, **File** contien
 
 La sua freccia sceglie cosa esportare: questo fotogramma (`Ctrl+E`), i fotogrammi selezionati o tutti i fotogrammi visibili. NegPy chiede prima quando un lotto contiene fotogrammi non modificati.
 
-<!-- panel:export_presets src:9535019b -->
+<!-- panel:export_presets src:1bba8bcc -->
 ### Preimpostazioni
 
 Ricette di esportazione salvate: formato, dimensioni, colore, cartella e nome file. Attiva quelle che vuoi, e **Preimpostazioni di esportazione** scrive ogni fotogramma una volta per preimpostazione. **Gestisci** le modifica. Le preimpostazioni non funzionano con l'uscita Lineare.
 
-**Mantieni il viraggio** (in Gestisci) scrive il viraggio di ogni fotogramma. Spento, il preset scrive la stessa stampa senza viraggio, così un'esportazione può contenere un file neutro accanto a uno virato. NegPy Silver Edition parte con due preset di questo tipo: **TIFF neutro** (`name.tif`) e **TIFF virato** (`name_toned.tif`), entrambi a 16 bit, a dimensione piena, in una cartella `export` accanto alle scansioni.
+**Mantieni il viraggio** (in Gestisci) scrive il viraggio di ogni fotogramma. Spento, il preset scrive la stessa stampa senza viraggio, così un'esportazione può contenere un file neutro accanto a uno virato. NegPy Silver Edition parte con due preset: **Master piatto TIFF** (`name_flat.tif`, l'uscita Piatta) e **TIFF virato** (`name_toned.tif`), entrambi a 16 bit, a dimensione piena, in una cartella `export` accanto alle scansioni.
 
 <!-- panel:export_alongside src:ef285087 -->
 ### Accanto alle esportazioni

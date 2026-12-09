@@ -501,12 +501,12 @@ Lagrede sett med metadata, for eksempel ett kamera, ett objektiv og én film. De
 
 En filmtype angir formatet, så angi et format som `6×7` etter filmtypen.
 
-<!-- panel:export_presets src:9535019b -->
+<!-- panel:export_presets src:1bba8bcc -->
 ### Forhåndsinnstillinger
 
 Lagrede eksportoppskrifter: format, størrelse, farge, mappe og filnavn. Slå på dem du vil ha, så skriver **Eksportforhåndsinnstillinger** hvert bilde én gang per forhåndsinnstilling. **Administrer** redigerer dem. Forhåndsinnstillinger virker ikke med lineært resultat.
 
-**Behold toning** (under Administrer) skriver hvert bildes toning. Av skriver forhåndsinnstillingen den samme kopien utonet, slik at én eksport kan inneholde en nøytral fil ved siden av en tonet. NegPy Silver Edition starter med to slike forhåndsinnstillinger: **Nøytral TIFF** (`name.tif`) og **Tonet TIFF** (`name_toned.tif`), begge 16-biters, full størrelse, i en `export`-mappe ved siden av skanningene.
+**Behold toning** (under Administrer) skriver hvert bildes toning. Av skriver forhåndsinnstillingen den samme kopien utonet, slik at én eksport kan inneholde en nøytral fil ved siden av en tonet. NegPy Silver Edition starter med to forhåndsinnstillinger: **Flat master-TIFF** (`name_flat.tif`, flat utdata) og **Tonet TIFF** (`name_toned.tif`), begge 16-biters, full størrelse, i en `export`-mappe ved siden av skanningene.
 
 <!-- panel:export_alongside src:ef285087 -->
 ### Ved siden av eksportene

@@ -501,12 +501,12 @@ Gespeicherte Metadatensätze, zum Beispiel eine Kamera mit Objektiv und Film. Si
 
 Eine Filmsorte legt das Format fest. Setze ein Format wie `6×7` daher nach der Filmsorte.
 
-<!-- panel:export_presets src:9535019b -->
+<!-- panel:export_presets src:1bba8bcc -->
 ### Vorgaben
 
 Gespeicherte Export-Rezepte: Format, Größe, Farbe, Ordner und Dateiname. Schalte die gewünschten ein, dann schreibt **Vorgaben exportieren** jedes Bild einmal pro Vorgabe. **Verwalten** bearbeitet sie. Vorgaben funktionieren nicht mit linearer Ausgabe.
 
-**Tonung behalten** (unter Verwalten) schreibt die Tonung jedes Bildes. Aus schreibt die Vorgabe denselben Abzug ungetönt, sodass ein Export eine neutrale Datei neben einer getönten enthalten kann. NegPy Silver Edition beginnt mit zwei solchen Vorgaben: **Neutrales TIFF** (`name.tif`) und **Getöntes TIFF** (`name_toned.tif`), beide 16 Bit, volle Größe, in einem Ordner `export` neben den Scans.
+**Tonung behalten** (unter Verwalten) schreibt die Tonung jedes Bildes. Aus schreibt die Vorgabe denselben Abzug ungetönt, sodass ein Export eine neutrale Datei neben einer getönten enthalten kann. NegPy Silver Edition beginnt mit zwei Vorgaben: **Flacher Master (TIFF)** (`name_flat.tif`, die Ausgabeart Flach) und **Getöntes TIFF** (`name_toned.tif`), beide 16 Bit, volle Größe, in einem Ordner `export` neben den Scans.
 
 <!-- panel:export_alongside src:ef285087 -->
 ### Begleitexporte

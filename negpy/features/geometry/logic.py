@@ -905,7 +905,9 @@ def resolve_autocrop_rect(
         # The margin is in detection pixels, so it scales by the detection buffer's own
         # size, not the source's.
         scale_factor=max(rh, rw) / float(preview_size),
-        target_ratio_str=geometry.autocrop_ratio,
+        # Auto Crop takes its shape from the picture: the standard ratio nearest it. The Crop
+        # card's Ratio shapes a crop drawn by hand.
+        target_ratio_str=AspectRatio.FREE,
         mode=geometry.autocrop_mode,
         rebate_trim=geometry.autocrop_rebate_trim,
     )

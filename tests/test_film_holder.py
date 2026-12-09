@@ -147,3 +147,23 @@ def test_peel_takes_a_thin_lip_off_the_edge_it_lies_along() -> None:
     assert (x1, x2, y2) == (0, 1100, 1100)
     assert y1 <= 8
     assert not holder[y1:y2, x1:x2].any()
+
+
+@pytest.mark.parametrize(("width", "height", "expected"), [(0.86, 0.6, 1.5), (0.62, 0.6, 1.0)])
+def test_free_crop_snaps_to_the_standard_ratio_nearest_the_picture(width: float, height: float, expected: float) -> None:
+    """A picture close to 3:2 (or 1:1) is cropped to exactly that, measured inside the film box."""
+    h, w = 1000, 1500
+    image = np.full((h, w, 3), 0.01, dtype=np.float32)  # holder all round
+    py1, px1 = int(h * (0.5 - height / 2)), int(w * 0.5 - h * width / 2)
+    py2, px2 = py1 + int(h * height), px1 + int(h * width)
+    rebate = 15
+    image[py1 - rebate : py2 + rebate, px1 - rebate : px2 + rebate] = 0.7  # film base in the holder's window
+    ys, xs = np.mgrid[py1:py2, px1:px2]
+    image[py1:py2, px1:px2] = (0.3 + 0.1 * np.sin(xs / 17.0) * np.cos(ys / 23.0))[..., None]
+    evidence = [detect_crop_candidate(f"f{i}", image, target_ratio="Free") for i in range(5)]
+
+    crops = resolve_roll_crops(evidence)
+
+    assert len(crops) == 5
+    x1, y1, x2, y2 = crops[0].crop_rect
+    assert (x2 - x1) * w / ((y2 - y1) * h) == pytest.approx(expected, rel=0.01)

@@ -29,7 +29,7 @@ from negpy.features.geometry.logic import (
     measure_film_edges,
 )
 from negpy.features.geometry.holder import border_holder, holder_opening, peel_holder, picture_tilt
-from negpy.features.geometry.models import FINE_ROTATION_LIMIT
+from negpy.features.geometry.models import FINE_ROTATION_LIMIT, AspectRatio
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
 
@@ -858,20 +858,21 @@ def resolve_roll_crops(
         inset = _inset_rect_by_border(rect, border)
         trimmed = inset != rect
         roi = _pixel_roi(inset, item.canvas_shape)
-        if trimmed:
-            # Only the inset breaks the ratio, so only the inset re-imposes it. An untrimmed
-            # rect passes through exactly, keeping half-open pixel bounds.
-            roi = _apply_target_ratio(roi, item.canvas_shape, item.target_ratio)
         # A measured inset already lands on the rebate edge, so padding it back out by an
         # unrelated fraction would restore the rebate.
         pad_ratio = 0.0 if trimmed else safety_border
         roi = add_uniform_safety_border(roi, item.canvas_shape, pad_ratio)
         # Holder edges and clips left inside the crop print as white blocks. The mask was read
         # at the frame's own angle, so a frame the roll re-rotated has none that lines up.
+        peeled = roi
         if item.holder_mask is not None and angle == own_angle:
             peeled = peel_holder(item.holder_mask, roi)
-            if peeled != roi:
-                roi = _apply_target_ratio(peeled, item.canvas_shape, item.target_ratio)
+        # The shape is taken last, from the picture alone: the rebate and the holder are gone,
+        # so Free settles on the standard ratio nearest the picture, not the film box. A set
+        # ratio is broken only by the inset or the peel, and an untouched rect passes through
+        # exactly, keeping half-open pixel bounds.
+        if trimmed or peeled != roi or item.target_ratio == AspectRatio.FREE:
+            roi = _apply_target_ratio(peeled, item.canvas_shape, item.target_ratio)
         y1, y2, x1, x2 = roi
         h, w = item.canvas_shape
         if y2 <= y1 or x2 <= x1:

@@ -201,7 +201,8 @@ def test_batch_autocrop_applies_flatfield_and_crop_free_geometry(qapp, monkeypat
     assert captured["geometry"].distortion_k1 == 0.023
     assert np.allclose(captured["geometry_input"], 1.5)
     assert np.allclose(captured["detected_image"], 3.5)
-    assert captured["target_ratio"] == "4:3"
+    # Auto Crop takes its shape from the picture, whatever the Crop card's Ratio says.
+    assert captured["target_ratio"] == "Free"
     assert captured["rebate_trim"] == 1.25
     assert captured["context"].original_size == (12, 8)
     assert captured["context"].scale_factor == 1.0

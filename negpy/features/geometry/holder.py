@@ -96,6 +96,13 @@ def _edge_points(band: np.ndarray, holder: np.ndarray) -> tuple[np.ndarray, np.n
 
 def _robust_slope(xs: np.ndarray, ys: np.ndarray, span: int) -> float | None:
     """Theil-Sen slope of (xs, ys) when the line explains most of the side, else None."""
+    fit = _robust_line(xs, ys, span)
+    return None if fit is None else fit[0]
+
+
+def _robust_line(xs: np.ndarray, ys: np.ndarray, span: int) -> tuple[float, np.ndarray] | None:
+    """(slope, inlier ys) of a Theil-Sen line through (xs, ys) when it explains most of the
+    side, else None."""
     if xs.size < max(12, span * 0.3):
         return None
     order = np.argsort(xs)
@@ -114,7 +121,7 @@ def _robust_slope(xs: np.ndarray, ys: np.ndarray, span: int) -> float | None:
         return None
     # Refit on the inliers alone.
     xi, yi = xs[inliers], ys[inliers]
-    return float(np.polyfit(xi, yi, 1)[0])
+    return float(np.polyfit(xi, yi, 1)[0]), yi
 
 
 def picture_tilt(lum: np.ndarray, roi: ROI) -> float | None:
@@ -133,15 +140,7 @@ def picture_tilt(lum: np.ndarray, roi: ROI) -> float | None:
     bh, bw = max(8, int(h * _SEARCH_BAND)), max(8, int(w * _SEARCH_BAND))
 
     angles: list[float] = []
-    # (band, its holder mask, span, sign): a slope read in the band's own frame turns into the
-    # image's angle by this sign, since bottom and right bands run reversed.
-    sides = (
-        (sub[:bh, :], holder[:bh, :], w, 1.0),
-        (sub[::-1, :][:bh, :], holder[::-1, :][:bh, :], w, -1.0),
-        (sub.T[:bw, :], holder.T[:bw, :], h, -1.0),
-        (sub.T[::-1, :][:bw, :], holder.T[::-1, :][:bw, :], h, 1.0),
-    )
-    for band, mask, span, sign in sides:
+    for band, mask, span, _extent, sign in _side_bands(sub, holder, bh, bw).values():
         xs, ys = _edge_points(band, mask)
         slope = _robust_slope(xs, ys, span)
         if slope is not None:
@@ -157,6 +156,53 @@ def picture_tilt(lum: np.ndarray, roi: ROI) -> float | None:
     if abs(tilt) > _MAX_TILT:
         return None
     return tilt
+
+
+# Side order of frame_line_border, matching logic.BORDER_SIDES.
+_SIDES = ("top", "bottom", "left", "right")
+# The frame line's depth is read at this percentile of its points, toward the deep end: a
+# straight crop must clear a frame line that bows with film curl.
+_DEPTH_PERCENTILE = 90
+
+
+def _side_bands(sub: np.ndarray, holder: np.ndarray, bh: int, bw: int) -> dict[str, tuple[np.ndarray, np.ndarray, int, int, float]]:
+    """Per side: (band, its holder mask, span along the side, box extent across it, the sign
+    that turns a slope read in the band's own frame into the image's angle). Bottom and right
+    bands run reversed, from the box edge inward."""
+    h, w = sub.shape[:2]
+    return {
+        "top": (sub[:bh, :], holder[:bh, :], w, h, 1.0),
+        "bottom": (sub[::-1, :][:bh, :], holder[::-1, :][:bh, :], w, h, -1.0),
+        "left": (sub.T[:bw, :], holder.T[:bw, :], h, w, -1.0),
+        "right": (sub.T[::-1, :][:bw, :], holder.T[::-1, :][:bw, :], h, w, 1.0),
+    }
+
+
+def frame_line_border(lum: np.ndarray, roi: ROI) -> tuple[float, ...]:
+    """Per side (top, bottom, left, right), how far the picture's frame line sits inside the
+    film box *roi*, as a fraction of the box across that side; NaN where no straight frame line
+    runs along most of the side. Read on the deskewed canvas.
+
+    The border walk measures the rebate by its brightness against the bed, and a rebate that
+    reads well below the bed (a camera scan's clear base under a dimmer light) slips past it.
+    The frame line is the fall from that base into the picture, wherever the base sits."""
+    y1, y2, x1, x2 = (int(v) for v in roi)
+    sub = np.asarray(lum[y1:y2, x1:x2], dtype=np.float32)
+    h, w = sub.shape[:2]
+    if h < 40 or w < 40:
+        return (float("nan"),) * len(_SIDES)
+    holder = sub < (holder_level(lum) or HOLDER_LEVEL)
+    bands = _side_bands(sub, holder, max(8, int(h * _SEARCH_BAND)), max(8, int(w * _SEARCH_BAND)))
+    out: list[float] = []
+    for side in _SIDES:
+        band, mask, span, extent, _sign = bands[side]
+        fit = _robust_line(*_edge_points(band, mask), span)
+        if fit is None:
+            out.append(float("nan"))
+            continue
+        depth = float(np.percentile(fit[1], _DEPTH_PERCENTILE)) + 1.0
+        out.append(depth / extent)
+    return tuple(out)
 
 
 def holder_level(lum: np.ndarray) -> float | None:

@@ -10,6 +10,7 @@ import pytest
 from negpy.features.geometry.batch_autocrop import detect_crop_candidate, resolve_roll_crops
 from negpy.features.geometry.holder import (
     border_holder,
+    frame_line_border,
     holder_level,
     holder_opening,
     peel_holder,
@@ -167,3 +168,24 @@ def test_free_crop_snaps_to_the_standard_ratio_nearest_the_picture(width: float,
     assert len(crops) == 5
     x1, y1, x2, y2 = crops[0].crop_rect
     assert (x2 - x1) * w / ((y2 - y1) * h) == pytest.approx(expected, rel=0.01)
+
+
+def test_frame_line_border_finds_a_rebate_dimmer_than_the_bed() -> None:
+    """A camera scan's clear rebate reads well under the bed; the frame line still marks it."""
+    h, w = 700, 1050
+    lum = np.full((h, w), 0.79, dtype=np.float32)  # rebate across the film box
+    ys, xs = np.mgrid[0:h, 0:w]
+    picture = 0.45 + 0.1 * np.sin(xs / 19.0) * np.cos(ys / 27.0)
+    lum[25:680, 30:1020] = picture[25:680, 30:1020]
+    top, bottom, left, right = frame_line_border(lum, (0, h, 0, w))
+    assert top == pytest.approx(25 / h, abs=3 / h)
+    assert bottom == pytest.approx(20 / h, abs=3 / h)
+    assert left == pytest.approx(30 / w, abs=3 / w)
+    assert right == pytest.approx(30 / w, abs=3 / w)
+
+
+def test_frame_line_border_abstains_where_the_picture_runs_to_the_edge() -> None:
+    h, w = 700, 1050
+    ys, xs = np.mgrid[0:h, 0:w]
+    lum = (0.45 + 0.1 * np.sin(xs / 19.0) * np.cos(ys / 27.0)).astype(np.float32)
+    assert all(np.isnan(v) for v in frame_line_border(lum, (0, h, 0, w)))

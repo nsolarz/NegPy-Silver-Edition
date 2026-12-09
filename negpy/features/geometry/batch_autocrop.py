@@ -28,7 +28,7 @@ from negpy.features.geometry.logic import (
     measure_film_border,
     measure_film_edges,
 )
-from negpy.features.geometry.holder import border_holder, holder_opening, peel_holder, picture_tilt
+from negpy.features.geometry.holder import border_holder, frame_line_border, holder_opening, peel_holder, picture_tilt
 from negpy.features.geometry.models import FINE_ROTATION_LIMIT, AspectRatio
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
@@ -61,6 +61,8 @@ _PICTURE_TILT_DELTA = 0.1
 # corrects it when it sits far off, but above the Develop Roll review line: a window the holder
 # draws is better evidence than the roll's average position.
 _HOLDER_BOX_CONFIDENCE = 0.55
+# A frame line deeper than this share of the box is a line in the picture, not its edge.
+_MAX_FRAME_LINE_BORDER = 0.12
 # Confidence given to a frame whose rect is the threshold box rather than a detected film
 # box. Low: the box is the frame, and every real measurement on it came from the border walk.
 _FALLBACK_CONFIDENCE = 0.30
@@ -115,6 +117,9 @@ class CropEvidence:
     # Opaque regions connected to the scan border (holder, clips, tabs) on the deskewed canvas,
     # at canvas_shape. None when the frame had none. resolve_roll_crops peels the crop off them.
     holder_mask: np.ndarray | None = field(default=None, compare=False, repr=False)
+    # Where the picture's frame line sits inside the film box, per side in BORDER_SIDES order
+    # (NaN where none was found). A floor under `border`: see frame_line_border.
+    frame_border: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -414,6 +419,7 @@ def detect_crop_candidate(
         border=border,
         bright_border=bright_border,
         holder_mask=holder if holder.any() else None,
+        frame_border=frame_line_border(lum, roi),
     )
 
 
@@ -853,6 +859,15 @@ def resolve_roll_crops(
         angle = float(np.clip(angle, -FINE_ROTATION_LIMIT, FINE_ROTATION_LIMIT))
 
         border = _resolve_border(item.border, template.border, item.bright_border)
+        # The rebate ends where the picture begins: a frame line found deeper than the
+        # measured border wins, since the walk misses a rebate that reads well below the bed.
+        if len(item.frame_border) == len(BORDER_SIDES):
+            if len(border) != len(BORDER_SIDES):
+                border = (0.0,) * len(BORDER_SIDES)
+            border = tuple(
+                max(own, line) if np.isfinite(line) and line < _MAX_FRAME_LINE_BORDER else own
+                for own, line in zip(border, item.frame_border, strict=True)
+            )
         if item.rebate_trim != 1.0:
             border = tuple(value * item.rebate_trim for value in border)
         inset = _inset_rect_by_border(rect, border)

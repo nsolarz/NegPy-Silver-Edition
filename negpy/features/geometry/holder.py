@@ -50,10 +50,6 @@ _SIDE_AGREEMENT = 0.35
 _MAX_TILT = 8.0
 # A peeled edge moves at most this share of its side; past it the "block" is picture.
 _MAX_PEEL = 0.12
-# A boundary line is clean when it holds no holder at all. The mask keeps only opaque pixels
-# connected to the scan's border, so sensor noise inside the picture cannot hold an edge back,
-# and the tip of a leaning clip's wedge is a handful of pixels that still print white.
-_CLEAN_LINE = 0.0
 # A peeled edge steps this many detection pixels past the last holder line. The holder's edge
 # is soft at full resolution and the crop is scaled up from here, so landing on it leaves a
 # faint white line.
@@ -204,51 +200,68 @@ def border_holder(lum: np.ndarray) -> np.ndarray:
 
 
 def peel_holder(holder: np.ndarray, roi: ROI) -> ROI:
-    """Move the crop's edges inward until no holder is left inside it.
+    """Move the crop's edges inward until no holder is left inside it, losing the least picture.
 
-    Each step drops whichever boundary line holds the largest share of holder, so a corner
-    wedge is cut from the side where it costs least picture. An edge that would move more than
-    _MAX_PEEL of its side found picture, not a clip, and is put back. Returns *roi* unchanged
-    when the crop holds no holder."""
+    Every way of clearing the holder is tried: each depth for the top and bottom edges, with
+    the left and right edges then moved just far enough to clear what is left in the rows
+    between. The one that keeps the largest crop wins, so a thin lip along one edge costs a
+    few rows rather than a deep cut from the side. No edge moves more than _MAX_PEEL of its
+    side; when some opaque area lies deeper than that, it is dark picture (a slide's shadows),
+    not a clip, and the crop is left as it is. Returns *roi* unchanged when the crop holds no
+    holder."""
     y1, y2, x1, x2 = (int(v) for v in roi)
-    h0, w0 = y2 - y1, x2 - x1
-    if h0 < 8 or w0 < 8:
+    h, w = y2 - y1, x2 - x1
+    if h < 8 or w < 8:
         return roi
-    limit_y, limit_x = int(h0 * _MAX_PEEL), int(w0 * _MAX_PEEL)
-    top = bottom = left = right = 0
-    while True:
-        cy1, cy2, cx1, cx2 = y1 + top, y2 - bottom, x1 + left, x2 - right
-        if cy2 - cy1 < 8 or cx2 - cx1 < 8:
-            return roi
-        shares = {
-            "top": holder[cy1, cx1:cx2].mean() if top < limit_y else 0.0,
-            "bottom": holder[cy2 - 1, cx1:cx2].mean() if bottom < limit_y else 0.0,
-            "left": holder[cy1:cy2, cx1].mean() if left < limit_x else 0.0,
-            "right": holder[cy1:cy2, cx2 - 1].mean() if right < limit_x else 0.0,
-        }
-        side = max(shares, key=lambda k: shares[k])
-        if shares[side] <= _CLEAN_LINE:
+    sub = np.asarray(holder[y1:y2, x1:x2], dtype=bool)
+    if not sub.any():
+        return roi
+    limit_y, limit_x = int(h * _MAX_PEEL), int(w * _MAX_PEEL)
+    rows, cols = np.nonzero(sub)
+    by_left = cols < limit_x
+    by_right = (w - cols) <= limit_x
+    by_side = by_left | by_right
+    by_top = rows < limit_y
+    by_bottom = (h - rows) <= limit_y
+    # Opaque area out of every edge's reach is dark picture running to the frame's edge (a
+    # slide's shadows), and the opaque area next to it is more of the same, not a clip.
+    if not (by_side | by_top | by_bottom).all():
+        return roi
+    # Per row, how far the left and right edges must move to clear it; a row with holder neither
+    # side can reach must be cleared by the top or bottom edge instead.
+    need_left = np.zeros(h, dtype=np.int64)
+    need_right = np.zeros(h, dtype=np.int64)
+    blocked = np.zeros(h, dtype=bool)
+    left_side = by_left & ~(by_right & ((w - cols) < cols + 1))
+    np.maximum.at(need_left, rows[left_side], cols[left_side] + 1)
+    right_side = by_side & ~left_side
+    np.maximum.at(need_right, rows[right_side], w - cols[right_side])
+    blocked[rows[~by_side]] = True
+
+    best: tuple[int, int, int, int] | None = None
+    best_area = -1
+    for top in range(limit_y + 1):
+        if top >= h:
             break
-        if side == "top":
-            top += 1
-        elif side == "bottom":
-            bottom += 1
-        elif side == "left":
-            left += 1
-        else:
-            right += 1
-    # An edge that ran to its cap found no end to the opaque run: that is dark picture reaching
-    # the frame edge (a slide's shadows), not a clip, so it keeps its place.
-    if top >= limit_y:
-        top = 0
-    if bottom >= limit_y:
-        bottom = 0
-    if left >= limit_x:
-        left = 0
-    if right >= limit_x:
-        right = 0
-    top, bottom = (v + _PEEL_MARGIN if v else 0 for v in (top, bottom))
-    left, right = (v + _PEEL_MARGIN if v else 0 for v in (left, right))
+        # Running maxima from this top down: index k covers rows top .. top + k.
+        span_left = np.maximum.accumulate(need_left[top:])
+        span_right = np.maximum.accumulate(need_right[top:])
+        span_blocked = np.logical_or.accumulate(blocked[top:])
+        for bottom in range(limit_y + 1):
+            last = h - bottom - top - 1
+            if last < 8:
+                break
+            if span_blocked[last]:
+                continue
+            left, right = int(span_left[last]), int(span_right[last])
+            if left > limit_x or right > limit_x:
+                continue
+            area = (h - top - bottom) * (w - left - right)
+            if area > best_area:
+                best_area, best = area, (top, bottom, left, right)
+    if best is None or best == (0, 0, 0, 0):
+        return roi
+    top, bottom, left, right = (v + _PEEL_MARGIN if v else 0 for v in best)
     return y1 + top, y2 - bottom, x1 + left, x2 - right
 
 

@@ -136,3 +136,14 @@ def test_a_frame_the_detector_misses_takes_the_holder_window(monkeypatch: pytest
     assert "holder_window" in evidence.evidence_sources
     assert 0.5 <= evidence.confidence < 0.58
     assert abs(abs(evidence.correction_angle) - 1.0) < 0.25
+
+
+def test_peel_takes_a_thin_lip_off_the_edge_it_lies_along() -> None:
+    """A holder lip a few rows deep in one corner costs those rows, not a deep cut from the side."""
+    holder = np.zeros((1100, 1100), dtype=bool)
+    for col in range(115):
+        holder[: max(1, 4 - col * 4 // 115), col] = True
+    y1, y2, x1, x2 = peel_holder(holder, (0, 1100, 0, 1100))
+    assert (x1, x2, y2) == (0, 1100, 1100)
+    assert y1 <= 8
+    assert not holder[y1:y2, x1:x2].any()

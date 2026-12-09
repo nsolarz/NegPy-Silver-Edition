@@ -11,6 +11,7 @@ from negpy.features.geometry.batch_autocrop import detect_crop_candidate, resolv
 from negpy.features.geometry.holder import (
     border_holder,
     holder_level,
+    holder_opening,
     peel_holder,
     picture_tilt,
 )
@@ -78,7 +79,7 @@ def test_peel_cuts_a_corner_clip_from_the_cheaper_side() -> None:
     holder = np.zeros((400, 600), dtype=bool)
     holder[:30, :120] = True  # shallow and wide: cutting the top costs less picture
     y1, y2, x1, x2 = peel_holder(holder, (0, 400, 0, 600))
-    assert (y1, y2, x1, x2) == (30, 400, 0, 600)
+    assert (y1, y2, x1, x2) == (32, 400, 0, 600)
     assert not holder[y1:y2, x1:x2].any()
 
 
@@ -102,6 +103,36 @@ def test_roll_crop_squares_each_frame_and_leaves_no_holder_on_its_edges() -> Non
         lum = _detection_luma(rotated)
         assert abs(picture_tilt(lum, (40, _H - 40, 0, _W)) or 0.0) < 0.3, key
         x1, y1, x2, y2 = crop.crop_rect
-        inner = lum[int(y1 * _H) : int(y2 * _H), int(x1 * _W) : int(x2 * _W)]
+        inner = lum[round(y1 * _H) : round(y2 * _H), round(x1 * _W) : round(x2 * _W)]
         edges = np.concatenate([inner[:2].ravel(), inner[-2:].ravel(), inner[:, :2].ravel(), inner[:, -2:].ravel()])
         assert (edges < 0.05).mean() == 0.0, key
+
+
+def test_holder_opening_is_the_window_between_the_bands() -> None:
+    holder = np.zeros((300, 400), dtype=bool)
+    holder[:20, :] = True
+    holder[-15:, :] = True
+    holder[:, :6] = True
+    holder[20:40, 100:130] = True  # a tab reaching in from the top band
+    assert holder_opening(holder) == (20, 285, 6, 400)
+    assert holder_opening(np.zeros((300, 400), dtype=bool)) is None
+
+
+def test_a_frame_the_detector_misses_takes_the_holder_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    import negpy.features.geometry.batch_autocrop as batch_autocrop
+
+    real = batch_autocrop.detect_film_bounds_with_confidence
+
+    def blind(image):
+        found = real(image)
+        return type(found)(None, 0.0, 0.0, frozenset(), frozenset(), (), 0.0, 0.0, np.zeros(image.shape[1], np.float32))
+
+    monkeypatch.setattr(batch_autocrop, "detect_film_bounds_with_confidence", blind)
+    evidence = detect_crop_candidate("blind", _holder_scan(1.0, clip=False))
+
+    assert evidence.roi is not None
+    y1, y2, x1, x2 = evidence.roi
+    assert abs(y1 - 40) <= 3 and abs(y2 - (_H - 40)) <= 3
+    assert "holder_window" in evidence.evidence_sources
+    assert 0.5 <= evidence.confidence < 0.58
+    assert abs(abs(evidence.correction_angle) - 1.0) < 0.25

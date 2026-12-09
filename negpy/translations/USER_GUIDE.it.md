@@ -254,7 +254,7 @@ La sezione **Letture** contiene numeri sulla scansione. Un valore ambra è un av
 
 Due riquadri: **Ritaglio** stabilisce la parte dell'immagine che conservi, e **Raddrizza** la ruota e la livella. Entrambi contengono i valori propri di questo fotogramma. Il loro pulsante **Applica ai fotogrammi** li copia sulla selezione o sull'intero rullino ([§1](#fotogramma-o-rullino)).
 
-<!-- panel:autocrop src:3047f00d -->
+<!-- panel:autocrop src:58371cfc -->
 ### 4.1 Ritaglio
 
 Scegli la parte dell'immagine da conservare, a mano o con il Ritaglio automatico.
@@ -267,6 +267,8 @@ Scegli la parte dell'immagine da conservare, a mano o con il Ritaglio automatico
 *   **Scostamento del ritaglio** e **Rifinitura del bordo pellicola** (sezione sotto Modalità): spostano il ritaglio all'interno (positivo) o all'esterno (negativo) del bordo trovato, e stabiliscono quanto entra nel bordo della pellicola (Solo immagine). 0% si ferma al bordo della pellicola e 100% al bordo dell'immagine; oltre il 100% entra nell'immagine per eliminare un bordo bianco.
 *   **Prima squadra**: raddrizza il fotogramma sui bordi della pellicola prima che il Ritaglio automatico lo ritagli.
 *   **Ritaglia tutti i fotogrammi** (Solo immagine): ritaglia tutti i fotogrammi insieme. I fotogrammi nitidi aiutano quelli incerti, e i ritagli che hai disegnato restano.
+
+In un portapellicola, **Ritaglia tutti i fotogrammi** raddrizza ogni immagine sul suo bordo, così una striscia storta in un portapellicola dritto esce dritta. Ritaglia anche oltre i bordi e i fermagli del portapellicola, che in stampa diventerebbero blocchi bianchi, fino al 12% del fotogramma.
 
 Il Ritaglio automatico richiede che la luce dello scanner o il supporto sia la parte più luminosa della scansione. Lascia stare un fotogramma quando l'immagine è luminosa quanto la luce, o quando il fotogramma successivo occupa gran parte di un lato. Ritaglia a mano un fotogramma del genere, oppure usa **Bordo della pellicola** e rifila verso l'interno.
 
@@ -729,10 +731,12 @@ Il pulsante **Esporta** è in fondo alla scheda. Sopra di esso, **File** contien
 
 La sua freccia sceglie cosa esportare: questo fotogramma (`Ctrl+E`), i fotogrammi selezionati o tutti i fotogrammi visibili. NegPy chiede prima quando un lotto contiene fotogrammi non modificati.
 
-<!-- panel:export_presets src:b7511145 -->
+<!-- panel:export_presets src:9535019b -->
 ### Preimpostazioni
 
 Ricette di esportazione salvate: formato, dimensioni, colore, cartella e nome file. Attiva quelle che vuoi, e **Preimpostazioni di esportazione** scrive ogni fotogramma una volta per preimpostazione. **Gestisci** le modifica. Le preimpostazioni non funzionano con l'uscita Lineare.
+
+**Mantieni il viraggio** (in Gestisci) scrive il viraggio di ogni fotogramma. Spento, il preset scrive la stessa stampa senza viraggio, così un'esportazione può contenere un file neutro accanto a uno virato. NegPy Silver Edition parte con due preset di questo tipo: **TIFF neutro** (`name.tif`) e **TIFF virato** (`name_toned.tif`), entrambi a 16 bit, a dimensione piena, in una cartella `export` accanto alle scansioni.
 
 <!-- panel:export_alongside src:ef285087 -->
 ### Accanto alle esportazioni

@@ -4970,6 +4970,7 @@ class AppController(QObject):
         failed = 0
         active_changed = False
         changed_hashes: list[str] = []
+        saved_hashes: set[str] = set()
         try:
             for result in results:
                 asset = result.file_info
@@ -5023,6 +5024,8 @@ class AppController(QObject):
                         self.session.push_external_history(asset["hash"], latest, updated)
                         changed_hashes.append(asset["hash"])
                     saved += 1
+                    if result.confidence >= self._DEVELOP_REVIEW_CONFIDENCE:
+                        saved_hashes.add(asset["hash"])
                 except Exception:
                     failed += 1
                     logger.exception("Auto-crop all frames could not persist %s", asset.get("path", asset.get("hash", "frame")))
@@ -5057,6 +5060,9 @@ class AppController(QObject):
         if active_changed:
             self.config_updated.emit()
             self.request_render()
+        developed, self._develop_crop_hashes = self._develop_crop_hashes, None
+        if developed:
+            self._select_for_review(developed - saved_hashes)
         then, self._analysis_after_crop = self._analysis_after_crop, None
         if then is not None:
             then()
@@ -5066,6 +5072,7 @@ class AppController(QObject):
         if token is None:
             return
         self._analysis_after_crop = None
+        self._develop_crop_hashes = None
         self._end_batch("autocrop", token)
         self._autocrop_batch_token = None
         self._autocrop_cancel_requested = False
@@ -5077,6 +5084,7 @@ class AppController(QObject):
         if token is None:
             return
         self._analysis_after_crop = None
+        self._develop_crop_hashes = None
         self._end_batch("autocrop", token)
         self._autocrop_batch_token = None
         self._autocrop_cancel_requested = False
@@ -5995,6 +6003,13 @@ class AppController(QObject):
 
     # Roll ids Develop Roll ran on, or found already edited, this session.
     _developed_rolls: set = set()
+    # Hashes Develop Roll sent to Auto Crop, while its crop runs; None otherwise. The frames among
+    # them that came back uncropped or doubtful are selected afterwards, for a look.
+    _develop_crop_hashes: Optional[set] = None
+    # Said after the Roll Analysis that follows Develop Roll's crop, which would otherwise hide it.
+    _develop_review_note: str = ""
+    # A crop scored below this is selected for a look after Develop Roll.
+    _DEVELOP_REVIEW_CONFIDENCE = 0.5
 
     def develop_new_rolls(self) -> bool:
         """Develop Roll on open: on by default in Silver Edition, a Preferences switch."""
@@ -6022,9 +6037,22 @@ class AppController(QObject):
         self.set_status(tr("Developing the roll: cropping and matching {value}…", value=count_of(len(frames), "frame")))
         uncropped = [f for f in frames if not has_manual_crop(self._config_for_batch_asset(f).geometry)]
         if uncropped and self.request_batch_auto_crop(assets=uncropped):
+            self._develop_crop_hashes = {f["hash"] for f in uncropped}
             self._analysis_after_crop = lambda: self._request_normalization(None, cropped=True, confirm=False)
             return
         self._request_normalization(None, cropped=True, confirm=False)
+
+    def _select_for_review(self, hashes: set) -> None:
+        """Select the frames Develop Roll could not crop with confidence, so they stand out on the
+        light table; the Roll Analysis that follows says how many."""
+        indices = [i for i, f in enumerate(self.state.uploaded_files) if f["hash"] in hashes]
+        if not indices:
+            return
+        if self.state.selected_file_idx in indices:
+            self.session.update_selection(indices)
+        else:
+            self.session.select_file(indices[0], selection_override=indices)
+        self._develop_review_note = tr("{value} selected for a look at the crop", value=count_of(len(indices), "frame"))
 
     def request_analyze_all_scenes(self) -> None:
         """Scene Analysis for every scene of the active roll with a loaded frame, one after another."""
@@ -6297,6 +6325,10 @@ class AppController(QObject):
                 sentences.append(tr("{value} far from the scene color keeps its own exposure and color: {names}", **values))
             else:
                 sentences.append(tr("{value} far from the scene color keep their own exposure and color: {names}", **values))
+            timeout = 8000
+        if self._develop_review_note:
+            sentences.append(self._develop_review_note)
+            self._develop_review_note = ""
             timeout = 8000
         self.set_status(". ".join(sentences), timeout=timeout)
 

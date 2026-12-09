@@ -153,7 +153,10 @@ class ExportPresetsDialog(QDialog):
         )
         self.enabled_check.toggled.connect(self._on_enabled_changed)
         self.toning_check = labeled_toggle(
-            "fa5s.tint", tr("Keep Toning"), True, tr("Write each frame's toning; off writes the print untoned, for a neutral file beside a toned one")
+            "fa5s.tint",
+            tr("Keep Toning"),
+            True,
+            tr("Write each frame's toning; off writes the print untoned, for a neutral file beside a toned one"),
         )
         self.toning_check.toggled.connect(self._on_toning_changed)
         row.addWidget(self.name_edit)

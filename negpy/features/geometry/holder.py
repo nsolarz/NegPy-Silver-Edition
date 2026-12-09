@@ -50,8 +50,14 @@ _SIDE_AGREEMENT = 0.35
 _MAX_TILT = 8.0
 # A peeled edge moves at most this share of its side; past it the "block" is picture.
 _MAX_PEEL = 0.12
-# A boundary line with fewer holder pixels than this share of its length is clean.
-_CLEAN_LINE = 0.004
+# A boundary line is clean when it holds no holder at all. The mask keeps only opaque pixels
+# connected to the scan's border, so sensor noise inside the picture cannot hold an edge back,
+# and the tip of a leaning clip's wedge is a handful of pixels that still print white.
+_CLEAN_LINE = 0.0
+# A peeled edge steps this many detection pixels past the last holder line. The holder's edge
+# is soft at full resolution and the crop is scaled up from here, so landing on it leaves a
+# faint white line.
+_PEEL_MARGIN = 2
 
 
 def _box_blur_1d(values: np.ndarray, radius: int, axis: int) -> np.ndarray:
@@ -77,9 +83,19 @@ def _edge_points(band: np.ndarray, holder: np.ndarray) -> tuple[np.ndarray, np.n
     skip = int(round(cols * _CORNER_SKIP))
     ok[:skip] = False
     ok[cols - skip :] = False
-    xs = np.nonzero(ok)[0].astype(np.float64)
-    ys = row[ok].astype(np.float64) + _EDGE_SPAN
-    return xs, ys
+    xs = np.nonzero(ok)[0]
+    # The fall spans 2 * _EDGE_SPAN rows, and texture next to the edge moves the hardest step
+    # anywhere inside it. Where the profile crosses the midpoint of its fall is the edge itself.
+    window = np.stack([smooth[row[xs] + k, xs] for k in range(2 * _EDGE_SPAN + 1)])
+    mid = (window[0] + window[-1]) / 2.0
+    below = window < mid[None, :]
+    first = np.argmax(below, axis=0)
+    first = np.clip(first, 1, 2 * _EDGE_SPAN)
+    hi = window[first - 1, np.arange(xs.size)]
+    lo = window[first, np.arange(xs.size)]
+    frac = np.where(hi - lo > 1e-6, (hi - mid) / np.maximum(hi - lo, 1e-6), 0.5)
+    ys = row[xs].astype(np.float64) + first - 1 + frac
+    return xs.astype(np.float64), ys
 
 
 def _robust_slope(xs: np.ndarray, ys: np.ndarray, span: int) -> float | None:
@@ -231,4 +247,43 @@ def peel_holder(holder: np.ndarray, roi: ROI) -> ROI:
         left = 0
     if right >= limit_x:
         right = 0
+    top, bottom = (v + _PEEL_MARGIN if v else 0 for v in (top, bottom))
+    left, right = (v + _PEEL_MARGIN if v else 0 for v in (left, right))
     return y1 + top, y2 - bottom, x1 + left, x2 - right
+
+
+# A row or column is inside the holder's window while less than this share of it is holder.
+_OPEN_LINE = 0.5
+# A window narrower than this share of the scan on either axis is not the frame's window.
+_MIN_OPENING = 0.5
+
+
+def _longest_run(flags: np.ndarray) -> tuple[int, int] | None:
+    """Half-open bounds of the longest run of True in *flags*."""
+    best: tuple[int, int] | None = None
+    start = None
+    for i, flag in enumerate(np.append(flags, False)):
+        if flag and start is None:
+            start = i
+        elif not flag and start is not None:
+            if best is None or i - start > best[1] - best[0]:
+                best = (start, i)
+            start = None
+    return best
+
+
+def holder_opening(holder: np.ndarray) -> ROI | None:
+    """The holder's window, as a film box, from the border-connected holder mask: the longest run
+    of rows, then of columns within them, that are mostly not holder. It stands in for the film
+    detector's box on a frame where that finds none, since a holder hides the light bed the
+    detector looks for. None when the scan shows no holder or the window is implausibly small."""
+    if not holder.any():
+        return None
+    h, w = holder.shape[:2]
+    rows = _longest_run(holder.mean(axis=1) < _OPEN_LINE)
+    if rows is None or rows[1] - rows[0] < h * _MIN_OPENING:
+        return None
+    cols = _longest_run(holder[rows[0] : rows[1]].mean(axis=0) < _OPEN_LINE)
+    if cols is None or cols[1] - cols[0] < w * _MIN_OPENING:
+        return None
+    return rows[0], rows[1], cols[0], cols[1]

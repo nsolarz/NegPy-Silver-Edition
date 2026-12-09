@@ -397,6 +397,16 @@ class PreferencesDialog(QDialog):
         self._add_toggles(grid, row, self.auto_roll_average_box)
         row += 1
 
+        self.develop_rolls_box = labeled_toggle(
+            "fa5s.magic",
+            tr("Develop New Rolls"),
+            self.controller.develop_new_rolls(),
+            tr("When a new roll opens, auto crop and straighten every frame, then run Roll Analysis"),
+        )
+        self.develop_rolls_box.toggled.connect(lambda on: self.repo.save_global_setting("develop_new_rolls", bool(on)))
+        self._add_toggles(grid, row, self.develop_rolls_box)
+        row += 1
+
         self.low_vram_tiling_box = labeled_toggle(
             "fa5s.memory",
             tr("Reduce Export Memory Use"),

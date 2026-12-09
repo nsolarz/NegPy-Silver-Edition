@@ -88,7 +88,7 @@ Folden **Avlesninger** inneholder tall om skanningen. En gul verdi er en advarse
 *   **Reparer**: andel av bildet som støvfjerningen skrev om.
 *   **Fargeomfang**: andel som prøveskriveren ikke kan gjengi, under prøvetrykk på skjerm.
 
-<!-- panel:autocrop src:3047f00d -->
+<!-- panel:autocrop src:58371cfc -->
 ### 4.1 Beskjæring
 
 Velg den delen av bildet du vil beholde, selv eller med autobeskjæring.
@@ -101,6 +101,8 @@ Velg den delen av bildet du vil beholde, selv eller med autobeskjæring.
 *   **Beskjæringsforskyvning** og **Justering av filmkant** (folden under Modus): flytter beskjæringen innenfor (positiv) eller utenfor (negativ) den funne kanten, og angir hvor langt den skjærer inn i filmkanten (Bare bildet). 0 % stopper ved filmkanten og 100 % ved bildekanten; over 100 % skjærer inn i bildet for å fjerne en hvit kant.
 *   **Rett opp først**: retter bildet etter filmkantene før autobeskjæring beskjærer det.
 *   **Beskjær alle bilder** (Bare bildet): beskjærer alle bilder sammen. Tydelige bilder hjelper utydelige, og beskjæringer du har tegnet, blir stående.
+
+I en filmholder retter **Beskjær alle bilder** opp hvert bilde etter dets egen bildekant, så en stripe som ligger skjevt i en rett holder, blir rett. Den beskjærer også innenfor holderens kanter og klemmer, som ville blitt trykt som hvite blokker, med opptil 12 % av bildet.
 
 Autobeskjæring krever at skannerlyset eller holderen er den lyseste delen av skanningen. Den lar et bilde være i fred når bildet er like lyst som lyset, eller når neste bilde fyller en stor del av én side. Beskjær et slikt bilde selv, eller bruk **Filmkant** og juster innover.
 
@@ -499,10 +501,12 @@ Lagrede sett med metadata, for eksempel ett kamera, ett objektiv og én film. De
 
 En filmtype angir formatet, så angi et format som `6×7` etter filmtypen.
 
-<!-- panel:export_presets src:b7511145 -->
+<!-- panel:export_presets src:9535019b -->
 ### Forhåndsinnstillinger
 
 Lagrede eksportoppskrifter: format, størrelse, farge, mappe og filnavn. Slå på dem du vil ha, så skriver **Eksportforhåndsinnstillinger** hvert bilde én gang per forhåndsinnstilling. **Administrer** redigerer dem. Forhåndsinnstillinger virker ikke med lineært resultat.
+
+**Behold toning** (under Administrer) skriver hvert bildes toning. Av skriver forhåndsinnstillingen den samme kopien utonet, slik at én eksport kan inneholde en nøytral fil ved siden av en tonet. NegPy Silver Edition starter med to slike forhåndsinnstillinger: **Nøytral TIFF** (`name.tif`) og **Tonet TIFF** (`name_toned.tif`), begge 16-biters, full størrelse, i en `export`-mappe ved siden av skanningene.
 
 <!-- panel:export_alongside src:ef285087 -->
 ### Ved siden av eksportene

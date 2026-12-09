@@ -28,7 +28,7 @@ from negpy.features.geometry.logic import (
     measure_film_border,
     measure_film_edges,
 )
-from negpy.features.geometry.holder import border_holder, peel_holder, picture_tilt
+from negpy.features.geometry.holder import border_holder, holder_opening, peel_holder, picture_tilt
 from negpy.features.geometry.models import FINE_ROTATION_LIMIT
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
@@ -55,7 +55,12 @@ _CONFIRMED_ANGLE_TOL = 2.5
 # A picture tilt read from the frame lines replaces the film box's angle when the two differ by
 # more than this. The box is the holder's opening when the film sits in a holder, and that stays
 # square on the scan however the film leans inside it.
-_PICTURE_TILT_DELTA = 0.3
+_PICTURE_TILT_DELTA = 0.1
+# Confidence of a film box read from the holder's window, on a frame where the detector found
+# none. Under _TRUSTED_CONFIDENCE, so it never shapes the roll template and the template still
+# corrects it when it sits far off, but above the Develop Roll review line: a window the holder
+# draws is better evidence than the roll's average position.
+_HOLDER_BOX_CONFIDENCE = 0.55
 # Confidence given to a frame whose rect is the threshold box rather than a detected film
 # box. Low: the box is the frame, and every real measurement on it came from the border walk.
 _FALLBACK_CONFIDENCE = 0.30
@@ -241,6 +246,27 @@ def _no_box_evidence(
     )
 
 
+def _holder_box(image: ImageBuffer, detection: AutocropDetection) -> AutocropDetection | None:
+    """*detection* given the holder's window as its film box, or None when the scan shows no
+    holder window. A holder that covers everything outside the film hides the light bed the
+    film detector looks for, and its window is the same box the detector finds on the frames
+    where it succeeds."""
+    opening = holder_opening(border_holder(_detection_luma(image)))
+    if opening is None:
+        return None
+    return AutocropDetection(
+        roi=opening,
+        correction_angle=0.0,
+        confidence=_HOLDER_BOX_CONFIDENCE,
+        supported_sides=frozenset(),
+        supported_corners=frozenset(),
+        evidence_sources=(*detection.evidence_sources, "holder_window"),
+        geometry_score=0.0,
+        vertical_edge_contrast=detection.vertical_edge_contrast,
+        vertical_edge_profile=np.asarray(detection.vertical_edge_profile, dtype=np.float32),
+    )
+
+
 def detect_crop_candidate(
     key: str,
     image: ImageBuffer,
@@ -282,6 +308,8 @@ def detect_crop_candidate(
         )
 
     initial = detect_film_bounds_with_confidence(image)
+    if initial.roi is None:
+        initial = _holder_box(image, initial) or initial
     correction = float(initial.correction_angle) if initial.roi is not None else 0.0
     if not np.isfinite(correction) or abs(correction) > _MAX_AUTOMATIC_DESKEW:
         correction = 0.0
@@ -314,6 +342,8 @@ def detect_crop_candidate(
     corrected = apply_fine_rotation(image, correction) if abs(correction) > 1e-4 else image
     # The detector is deterministic, so an unrotated frame reuses its detection.
     final = initial if corrected is image else detect_film_bounds_with_confidence(corrected)
+    if final.roi is None:
+        final = _holder_box(corrected, final) or final
     if final.roi is None:
         if initial.roi is None:
             # Keeps the fallback payload: an opaque-holder roll's template rests on it.
@@ -468,6 +498,12 @@ def build_roll_template(evidence: Sequence[CropEvidence]) -> RollCropTemplate | 
         trusted = []
     border, border_samples = _roll_border(evidence)
     from_fallback = False
+    if not trusted:
+        # A roll whose holder hides the light bed on every frame: the windows it draws are the
+        # film boxes the detector would have found.
+        trusted = [item for item in evidence if item.roi is not None and "holder_window" in item.evidence_sources]
+        if len(trusted) < _MIN_TRUSTED_FRAMES < len(evidence):
+            trusted = []
     if not trusted:
         trusted = _threshold_fallback_frames(evidence)
         from_fallback = True

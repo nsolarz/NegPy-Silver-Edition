@@ -487,3 +487,33 @@ def test_jxl_cross_space_is_16bit(proc):
 def test_a_preset_saved_with_the_retired_output_sharpening_still_loads():
     preset = ExportPreset.from_dict({**ExportPreset().to_dict(), "output_sharpen": 0.4})
     assert "output_sharpen" not in preset.to_dict()
+
+
+def test_keep_toning_off_exports_the_print_untoned():
+    from negpy.features.toning.models import ToningConfig
+
+    toned = replace(WorkspaceConfig(), toning=replace(ToningConfig(), selenium_strength=0.6))
+    neutral, _ = resolve_preset_export(ExportPreset(name="n", keep_toning=False), toned)
+    kept, _ = resolve_preset_export(ExportPreset(name="t"), toned)
+    assert neutral.toning == ToningConfig()
+    assert kept.toning.selenium_strength == 0.6
+    assert neutral.process == toned.process
+
+
+def test_keep_toning_round_trips():
+    preset = ExportPreset(name="n", keep_toning=False)
+    assert ExportPreset.from_dict(preset.to_dict()).keep_toning is False
+    assert ExportPreset.from_dict({"name": "old"}).keep_toning is True
+
+
+def test_silver_print_set_is_a_neutral_and_a_toned_16_bit_tiff():
+    from negpy.domain.models import silver_print_set
+
+    neutral, toned = silver_print_set()
+    for preset in (neutral, toned):
+        assert preset.export_fmt == ExportFormat.TIFF
+        assert preset.export_bit_depth == 16
+        assert preset.export_resolution_mode == ExportResolutionMode.ORIGINAL
+        assert preset.enabled
+    assert not neutral.keep_toning and toned.keep_toning
+    assert neutral.filename_pattern != toned.filename_pattern

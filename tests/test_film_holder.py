@@ -132,7 +132,7 @@ def test_a_frame_the_detector_misses_takes_the_holder_window(monkeypatch: pytest
 
     assert evidence.roi is not None
     y1, y2, x1, x2 = evidence.roi
-    assert abs(y1 - 40) <= 3 and abs(y2 - (_H - 40)) <= 3
+    assert abs(y1 - 40) <= 8 and abs(y2 - (_H - 40)) <= 8
     assert "holder_window" in evidence.evidence_sources
     assert 0.5 <= evidence.confidence < 0.58
     assert abs(abs(evidence.correction_angle) - 1.0) < 0.25

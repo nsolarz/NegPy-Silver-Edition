@@ -333,11 +333,13 @@ def detect_crop_candidate(
 
     # The film box can be a holder's opening, square however the film leans in it. The frame
     # line is the picture's own edge, so where two sides of it agree on another tilt, it wins.
+    # The box is still found at the box's own angle and carried over: found again at the
+    # picture's, the detector can settle on another edge and move the crop sideways.
+    picture_angle: float | None = None
     if initial.roi is not None:
         tilt = picture_tilt(_detection_luma(image), initial.roi)
         if tilt is not None and abs(tilt - correction) > _PICTURE_TILT_DELTA:
-            correction = float(np.clip(tilt, -_MAX_AUTOMATIC_DESKEW, _MAX_AUTOMATIC_DESKEW))
-            angle_confident = True
+            picture_angle = float(np.clip(tilt, -_MAX_AUTOMATIC_DESKEW, _MAX_AUTOMATIC_DESKEW))
 
     corrected = apply_fine_rotation(image, correction) if abs(correction) > 1e-4 else image
     # The detector is deterministic, so an unrotated frame reuses its detection.
@@ -361,6 +363,14 @@ def detect_crop_candidate(
             vertical_edge_profile=np.asarray(final.vertical_edge_profile, dtype=np.float32),
             reason="deskew_no_consensus",
         )
+
+    if picture_angle is not None:
+        shape = corrected.shape[:2]
+        rect = _map_rect_between_rotations(_normalized_roi(final.roi, shape), shape, correction, picture_angle)
+        corrected = apply_fine_rotation(image, picture_angle) if abs(picture_angle) > 1e-4 else image
+        final = replace(final, roi=_pixel_roi(rect, shape))
+        correction = picture_angle
+        angle_confident = True
 
     # The film box, not the exposed image area: only the measurement happens here, and
     # resolve_roll_crops decides using the whole roll.

@@ -63,6 +63,9 @@ _PICTURE_TILT_DELTA = 0.1
 _HOLDER_BOX_CONFIDENCE = 0.55
 # A frame line deeper than this share of the box is a line in the picture, not its edge.
 _MAX_FRAME_LINE_BORDER = 0.12
+# Nor may it move a side more than this past the measured border: a rebate is a few percent of
+# the frame, and a line found deeper than that is a door frame or a horizon.
+_MAX_FRAME_LINE_EXTRA = 0.04
 # Confidence given to a frame whose rect is the threshold box rather than a detected film
 # box. Low: the box is the frame, and every real measurement on it came from the border walk.
 _FALLBACK_CONFIDENCE = 0.30
@@ -474,6 +477,32 @@ def _roll_border(evidence: Sequence[CropEvidence]) -> tuple[tuple[float, ...], i
     return tuple(medians), max(counts)
 
 
+def _roll_frame_lines(evidence: Sequence[CropEvidence]) -> tuple[float, ...]:
+    """Median frame-line depth per side across the roll; NaN where too few frames found one.
+    A side whose line a frame could not read (dark picture against the rebate, a strong bow)
+    sits about where the roll's other frames found theirs."""
+    found = [item.frame_border for item in evidence if len(item.frame_border) == len(BORDER_SIDES)]
+    if not found:
+        return ()
+    columns = np.asarray(found, dtype=np.float64)
+    medians = []
+    for index in range(len(BORDER_SIDES)):
+        values = columns[:, index]
+        values = values[np.isfinite(values) & (values < _MAX_FRAME_LINE_BORDER)]
+        medians.append(float(np.median(values)) if values.size >= _MIN_BORDER_SAMPLES else float("nan"))
+    return tuple(medians)
+
+
+def _frame_lines(own: tuple[float, ...], roll: tuple[float, ...]) -> tuple[float, ...]:
+    """The frame's own frame-line depths, each NaN side filled from the roll's median."""
+    if len(own) != len(BORDER_SIDES):
+        own = (float("nan"),) * len(BORDER_SIDES)
+    if len(roll) != len(BORDER_SIDES):
+        roll = (float("nan"),) * len(BORDER_SIDES)
+    lines = tuple(mine if np.isfinite(mine) else theirs for mine, theirs in zip(own, roll, strict=True))
+    return lines if any(np.isfinite(v) for v in lines) else ()
+
+
 def _threshold_fallback_frames(evidence: Sequence[CropEvidence]) -> list[CropEvidence]:
     """Frames carrying a threshold box, presented as detections, for a roll where the film detector found no box
     (film that overfills the sensor leaves no bed). Single-frame Auto Crop falls back to the same box; the border
@@ -805,6 +834,7 @@ def resolve_roll_crops(
     if not any(template is not None for template in templates.values()):
         return results
 
+    roll_lines = _roll_frame_lines(pooled)
     for item in evidence:
         if item.reason == "unsupported_orientation":
             continue
@@ -861,12 +891,13 @@ def resolve_roll_crops(
         border = _resolve_border(item.border, template.border, item.bright_border)
         # The rebate ends where the picture begins: a frame line found deeper than the
         # measured border wins, since the walk misses a rebate that reads well below the bed.
-        if len(item.frame_border) == len(BORDER_SIDES):
+        lines = _frame_lines(item.frame_border, roll_lines)
+        if lines:
             if len(border) != len(BORDER_SIDES):
                 border = (0.0,) * len(BORDER_SIDES)
             border = tuple(
-                max(own, line) if np.isfinite(line) and line < _MAX_FRAME_LINE_BORDER else own
-                for own, line in zip(border, item.frame_border, strict=True)
+                max(own, min(line, own + _MAX_FRAME_LINE_EXTRA)) if np.isfinite(line) and line < _MAX_FRAME_LINE_BORDER else own
+                for own, line in zip(border, lines, strict=True)
             )
         if item.rebate_trim != 1.0:
             border = tuple(value * item.rebate_trim for value in border)

@@ -100,7 +100,7 @@ def _robust_slope(xs: np.ndarray, ys: np.ndarray, span: int) -> float | None:
     return None if fit is None else fit[0]
 
 
-def _robust_line(xs: np.ndarray, ys: np.ndarray, span: int) -> tuple[float, np.ndarray] | None:
+def _robust_line(xs: np.ndarray, ys: np.ndarray, span: int, inlier_px: float = _INLIER_PX) -> tuple[float, np.ndarray] | None:
     """(slope, inlier ys) of a Theil-Sen line through (xs, ys) when it explains most of the
     side, else None."""
     if xs.size < max(12, span * 0.3):
@@ -116,7 +116,7 @@ def _robust_line(xs: np.ndarray, ys: np.ndarray, span: int) -> tuple[float, np.n
         return None
     slope = float(np.median(dy[keep] / dx[keep]))
     intercept = float(np.median(ys - slope * xs))
-    inliers = np.abs(ys - (intercept + slope * xs)) <= _INLIER_PX
+    inliers = np.abs(ys - (intercept + slope * xs)) <= inlier_px
     if inliers.mean() < _MIN_INLIERS or (xs[inliers].max() - xs[inliers].min()) < span * 0.4:
         return None
     # Refit on the inliers alone.
@@ -163,6 +163,9 @@ _SIDES = ("top", "bottom", "left", "right")
 # The frame line's depth is read at this percentile of its points, toward the deep end: a
 # straight crop must clear a frame line that bows with film curl.
 _DEPTH_PERCENTILE = 90
+# Film curl bows a frame line by a few pixels from end to end, which a 2 px tolerance reads as no
+# line at all; for its depth, points this far off the line (a share of the side) still count.
+_BOW_SHARE = 0.006
 
 
 def _side_bands(sub: np.ndarray, holder: np.ndarray, bh: int, bw: int) -> dict[str, tuple[np.ndarray, np.ndarray, int, int, float]]:
@@ -196,7 +199,7 @@ def frame_line_border(lum: np.ndarray, roi: ROI) -> tuple[float, ...]:
     out: list[float] = []
     for side in _SIDES:
         band, mask, span, extent, _sign = bands[side]
-        fit = _robust_line(*_edge_points(band, mask), span)
+        fit = _robust_line(*_edge_points(band, mask), span, max(_INLIER_PX, span * _BOW_SHARE))
         if fit is None:
             out.append(float("nan"))
             continue

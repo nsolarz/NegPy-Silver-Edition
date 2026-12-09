@@ -17,7 +17,8 @@ from negpy.desktop.view.widgets.collapsible import NO_ROLL_SCOPE_HINT, Collapsib
 from negpy.desktop.view.widgets.charts import MiniCurveWidget, MiniHistogramWidget, MiniRGBHistogramWidget
 from negpy.desktop.view.styles.theme import THEME
 from negpy.features.lab.models import LabConfig
-from negpy.features.altprocess.models import AltProcessConfig
+from negpy.edition import bw_only
+from negpy.features.altprocess.models import AltProcess, AltProcessConfig
 from negpy.features.toning.models import ToningConfig
 from negpy.features.geometry.logic import has_manual_crop
 from negpy.features.process.models import FADE_METER_FIELDS, auto_meter_for_mode, cast_removal_for_mode
@@ -419,7 +420,7 @@ class ControlsPanel(QWidget):
             ),
             (
                 "color",
-                tr("Look: Lab, Alternative Processes, Toning"),
+                tr("Look: Lab, Toning") if bw_only() else tr("Look: Lab, Alternative Processes, Toning"),
                 tr("Look"),
                 [self.lab_section, self.altproc_section, self.toning_section],
                 ["lab_section", "altproc_section", "toning_section"],
@@ -708,7 +709,11 @@ class ControlsPanel(QWidget):
         )
         exp.grade_slider.setToolTip(
             tooltip_with_shortcut(
-                tr("Contrast: a lower number gives more contrast, and about 110 is a normal print."),
+                tr(
+                    "Contrast as a paper grade, where 2 is a normal print, 0 soft and 5 hard. The value is ISO R, where a lower number gives more contrast."
+                )
+                if bw_only()
+                else tr("Contrast: a lower number gives more contrast, and about 110 is a normal print."),
                 ["grade_up", "grade_down"],
             )
         )
@@ -1048,6 +1053,10 @@ class ControlsPanel(QWidget):
         self._set_read_only(self.controller.active_diptych() is not None)
         process = self.controller.state.config.process
         self.color_section.setVisible(not is_mono(process) or bool(process.source_color))
+        # Silver Edition prints silver gelatin only: Lith, Cyanotype and Sabattier hide, unless an
+        # older edit holds one, so it can still be turned off.
+        altproc = self.controller.state.config.altproc.alt_process
+        self.altproc_section.setVisible(not bw_only() or altproc != AltProcess.NONE)
         self.process_sidebar.sync_ui()
         self.roll_sidebar.sync_ui()
         self.color_sidebar.sync_ui()

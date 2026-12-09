@@ -22,11 +22,19 @@ def tab_page(*widgets: QWidget) -> QWidget:
 
 class SubTabs(QWidget):
     """A tab's own strip of sub-tabs over a stack of scrolling pages, the Frame tab's look: named
-    tabs first, then icon-only ones after a divider. The tab in front is kept under setting."""
+    tabs first, then icon-only ones after a divider. The tab in front is kept under setting. A page
+    named in unscrolled scrolls inside itself, beside a part it pins, so the stack takes it as it is."""
 
     current_changed = pyqtSignal(str)
 
-    def __init__(self, repo, setting: str, pages: Sequence[tuple[str, str, str, QWidget]], icon_only: Sequence[str] = ()):
+    def __init__(
+        self,
+        repo,
+        setting: str,
+        pages: Sequence[tuple[str, str, str, QWidget]],
+        icon_only: Sequence[str] = (),
+        unscrolled: Sequence[str] = (),
+    ):
         super().__init__()
         self._repo = repo
         self._setting = setting
@@ -41,10 +49,13 @@ class SubTabs(QWidget):
             btn.setToolTip(title)
             btn.clicked.connect(lambda _checked=False, idx=i: self.switch(idx))
             self.bar.add_button(btn, title)
-            scroll = QScrollArea()
-            scroll.setWidgetResizable(True)
-            scroll.setWidget(page)
-            self.stack.addWidget(scroll)
+            if key in unscrolled:
+                self.stack.addWidget(page)
+            else:
+                scroll = QScrollArea()
+                scroll.setWidgetResizable(True)
+                scroll.setWidget(page)
+                self.stack.addWidget(scroll)
             self.keys.append(key)
             self.buttons.append(btn)
 

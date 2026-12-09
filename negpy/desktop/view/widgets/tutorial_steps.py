@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from negpy.edition import bw_only
 from negpy.kernel.system.i18n import tr
 
 from functools import partial
@@ -116,6 +117,12 @@ def build(window: "MainWindow") -> list[TutorialStep]:
             tr("The Screen"),
             tr(
                 "The picture is in the middle, the <b>Film Strip</b> under it, and the controls on the right. "
+                "<b>Roll</b> holds the Library, what a roll shares and Scan; <b>Print</b> one picture's print; "
+                "<b>Export</b> the files and their metadata. Edits save by themselves."
+            )
+            if bw_only()
+            else tr(
+                "The picture is in the middle, the <b>Film Strip</b> under it, and the controls on the right. "
                 "The <b>Roll</b> tab holds what a roll shares, the <b>Frame</b> tab one picture's print. "
                 "Edits save by themselves."
             ),
@@ -172,6 +179,11 @@ def build(window: "MainWindow") -> list[TutorialStep]:
             ROLL,
             tr("Frame or Roll"),
             tr(
+                "Each Roll tab card has a <b>Frame / Roll</b> pair. It follows the roll until you change it on one "
+                "frame. <b>Roll</b> gives the roll this frame's value. A Print tab card copies with <b>Apply to Frames</b>."
+            )
+            if bw_only()
+            else tr(
                 "Each Roll tab card has a <b>Frame / Roll</b> pair. It follows the roll until you change it on one "
                 "frame. <b>Roll</b> gives the roll this frame's value. A Frame tab card copies with <b>Apply to Frames</b>."
             ),

@@ -211,7 +211,7 @@ Una scena è un gruppo di fotogrammi scattati con la stessa luce. Ha un proprio 
 
 ---
 
-<!-- panel:analysis src:7afa1351 -->
+<!-- panel:analysis src:f152c6ed -->
 ## 3. Lettura dell'analisi
 
 Questa lettura descrive il fotogramma corrente mentre lo modifichi.
@@ -220,8 +220,6 @@ Questa lettura descrive il fotogramma corrente mentre lo modifichi.
 
 *   **Curva**: la curva della carta, dal negativo (in orizzontale) alla stampa (in verticale). Più è ripida, più contrasto. L'istogramma grigio è il negativo, quello colorato la stampa.
 *   **Forma d'onda**: la luminosità della stampa lungo il fotogramma.
-*   **Parata**: rosso, verde e blu affiancati; un soggetto grigio si trova alla stessa altezza in tutti e tre. **Sovrapposizione Parata** mette i tre in un unico grafico.
-*   **Vettorscopio**: i colori della stampa attorno a un punto centrale. Un gruppo decentrato è una dominante di colore.
 
 **Log** mostra le aree piccole, come la tosatura.
 
@@ -304,20 +302,20 @@ Corregge il colore della stampa, come fanno i filtri colorati di un ingranditore
 *   **Rimozione della dominante**: rimuove una dominante di colore diversa tra le parti scure e chiare dell'immagine. Parte da 0,5 (metà) sui negativi a colori e da 0 sulle diapositive. Foglie, cielo e acqua non contano come grigio, quindi mantengono il loro colore.
 *   **Filtro**: un filtro colorato, come sull'obiettivo della fotocamera per la pellicola in bianco e nero. Compare solo su un negativo a colori o una diapositiva a colori in B/N, e sostituisce i controlli precedenti. Ogni filtro scurisce i colori opposti al proprio. Giallo n. 8, Giallo intenso n. 15, Arancione n. 21 e Rosso n. 25 scuriscono un cielo blu, passo dopo passo. Il rosso rende anche scure le foglie e pallida la pelle. Giallo-verde n. 11 e Verde n. 58 schiariscono le foglie e scuriscono la pelle. Nessuno dà l'aspetto di una normale pellicola in bianco e nero.
 
-<!-- panel:tone src:c29af454 -->
+<!-- panel:tone src:f82e5a50 -->
 ### 5.2 Tono: luminosità e contrasto
 
 Quanto è chiara o scura la stampa, e quanto contrasto ha.
 
 *   **Densità di stampa**: quanto è chiara o scura la stampa (il tempo di esposizione della camera oscura). Più basso è più chiaro.
-*   **Gradazione ISO-R**: contrasto (la gradazione della carta in camera oscura). Un numero più basso dà più contrasto; circa 110 è normale.
+*   **Gradazione**: contrasto, indicato come la gradazione della carta da camera oscura a cui corrisponde, da 00 (la più morbida) a 5 (la più dura); 2 è una stampa normale. Il valore accanto è il numero ISO R, in cui un numero più basso dà più contrasto; circa 110 è la gradazione 2.
 *   **Auto** (la bacchetta, anche sulla barra della scheda Esposizione): **Densità automatica** e **Gradazione automatica** impostano luminosità e contrasto per ogni fotogramma, così un rullino stampa in modo uniforme. Un cursore mostra poi il valore automatico: spostalo per regolarlo, fai doppio clic per tornare indietro. Fai clic destro sulla bacchetta per attivarle o disattivarle entrambe. Il menu Auto contiene anche:
     *   **Imposta obiettivi…**: la luminosità e il contrasto a cui punta Auto.
     *   **Fissa densità/gradazione automatiche**: mantiene i valori automatici di questo fotogramma e disattiva Auto per esso.
     *   **Mantieni il nero**: quando schiarisci le ombre, i neri più profondi restano neri.
 *   **Striscia di prova** (`Maiusc+T`): una griglia di versioni a diverse luminosità e contrasti. Fai clic su quella che preferisci. `Esc` la chiude.
 *   **Densità delle ombre** / **Densità delle alte luci** (sezione sotto Densità di stampa): scuriscono o schiariscono solo le ombre o le alte luci.
-*   **Gradazione delle ombre** / **Gradazione delle alte luci** (sezione sotto Gradazione ISO-R): contrasto solo nelle ombre o solo nelle alte luci.
+*   **Gradazione delle ombre** / **Gradazione delle alte luci** (sezione sotto Gradazione): contrasto solo nelle ombre o solo nelle alte luci.
 *   **Aiuti alla stampa** (sezione ripiegabile):
     *   **Prelampeggiatura**: recupera il dettaglio nelle zone più luminose.
     *   **Diffusione**: un alone morbido; le zone scure si espandono in quelle chiare.

@@ -61,8 +61,13 @@ _FLAT_ROLL_WARNING = tr("For consistent masters across a roll, lock one baseline
 
 class ExportSidebar(BaseSidebar):
     """
-    Panel for export settings, presets and batch processing.
+    Panel for export settings, presets and batch processing. Given a metadata page, it holds that
+    page as its own sub-tab, since what a frame says about itself matters only once it is written.
     """
+
+    def __init__(self, controller, metadata_page: QWidget | None = None):
+        self._metadata_page = metadata_page
+        super().__init__(controller)
 
     def _init_ui(self) -> None:
         self.update_timer = QTimer()
@@ -96,16 +101,22 @@ class ExportSidebar(BaseSidebar):
         self._add_presets_section()
         self._add_soft_proof_section()
         self._add_alongside_section()
+        pages = [
+            ("file", tr("File"), "mdi6.file-image-outline", body),
+            ("proof", tr("Proof"), "mdi6.printer-outline", tab_page(self._soft_proof_section)),
+        ]
+        if self._metadata_page is not None:
+            pages.append(("metadata", tr("Metadata"), "mdi6.tag-outline", self._metadata_page))
+        pages += [
+            ("presets", tr("Presets"), "mdi6.layers-triple-outline", tab_page(self._presets_section)),
+            ("alongside", tr("Alongside Exports"), "mdi6.puzzle-outline", tab_page(self.alongside_section)),
+        ]
         self.tabs = SubTabs(
             self.controller.session.repo,
             "export_tab",
-            (
-                ("file", tr("File"), "mdi6.file-image-outline", body),
-                ("proof", tr("Proof"), "mdi6.printer-outline", tab_page(self._soft_proof_section)),
-                ("presets", tr("Presets"), "mdi6.layers-triple-outline", tab_page(self._presets_section)),
-                ("alongside", tr("Alongside Exports"), "mdi6.puzzle-outline", tab_page(self.alongside_section)),
-            ),
+            pages,
             icon_only=("presets", "alongside"),
+            unscrolled=("metadata",),
         )
         self.layout.addWidget(self.tabs, 1)
         # Pinned under every sub-tab, so the action never moves with the form above it.

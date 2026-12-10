@@ -263,7 +263,9 @@ def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[flo
     lines, the nearest standard ratio of the picture), with the frame as a roll of one. None
     when that finds no crop, so the caller can fall back to the plain detector."""
     evidence = detect_crop_candidate("frame", image, target_ratio=AspectRatio.FREE, rebate_trim=rebate_trim, deskew=False)
-    crops = resolve_roll_crops([evidence])
+    # A roll of one has no second frame to tell a rebate from a bright picture edge, so its
+    # own measured border stands as the roll's: the border walk on that frame, as a roll uses it.
+    crops = resolve_roll_crops([evidence], min_border_samples=1)
     if not crops or abs(crops[0].correction_angle) > 1e-4:
         return None
     return crops[0].crop_rect
@@ -470,7 +472,7 @@ def _mad(values: np.ndarray, center: float | None = None) -> float:
     return float(np.median(np.abs(values - pivot)))
 
 
-def _roll_border(evidence: Sequence[CropEvidence]) -> tuple[tuple[float, ...], int]:
+def _roll_border(evidence: Sequence[CropEvidence], min_samples: int = _MIN_BORDER_SAMPLES) -> tuple[tuple[float, ...], int]:
     """Median border thickness per side across every frame that measured one.
 
     Pooled over all detections, not the trusted subset: thickness is a property of the
@@ -491,7 +493,7 @@ def _roll_border(evidence: Sequence[CropEvidence]) -> tuple[tuple[float, ...], i
         values = columns[:, index]
         values = values[np.isfinite(values)]
         counts.append(values.size)
-        medians.append(float(np.median(values)) if values.size >= _MIN_BORDER_SAMPLES else float("nan"))
+        medians.append(float(np.median(values)) if values.size >= min_samples else float("nan"))
     if not any(np.isfinite(value) for value in medians):
         return (), max(counts)
     return tuple(medians), max(counts)
@@ -566,7 +568,7 @@ def _roi_coverage(roi: ROI, shape: tuple[int, int]) -> float:
     return max(0.0, (y2 - y1)) * max(0.0, (x2 - x1)) / float(height * width)
 
 
-def build_roll_template(evidence: Sequence[CropEvidence]) -> RollCropTemplate | None:
+def build_roll_template(evidence: Sequence[CropEvidence], min_border_samples: int = _MIN_BORDER_SAMPLES) -> RollCropTemplate | None:
     """Build a median/MAD roll template from multi-side, trustworthy detections."""
     trusted = [
         item
@@ -578,7 +580,7 @@ def build_roll_template(evidence: Sequence[CropEvidence]) -> RollCropTemplate | 
     ]
     if len(trusted) < _MIN_TRUSTED_FRAMES < len(evidence):
         trusted = []
-    border, border_samples = _roll_border(evidence)
+    border, border_samples = _roll_border(evidence, min_border_samples)
     from_fallback = False
     if not trusted:
         # A roll whose holder hides the light bed on every frame: the windows it draws are the
@@ -856,12 +858,13 @@ def resolve_roll_crops(
     evidence: Sequence[CropEvidence],
     *,
     safety_border: float = _DEFAULT_SAFETY_BORDER,
+    min_border_samples: int = _MIN_BORDER_SAMPLES,
 ) -> list[ResolvedCrop]:
     """Resolve trustworthy and template-supported frames; ambiguous frames abstain."""
     # A portrait frame's rect and fitted angle describe a different canvas.
     pooled = [item for item in evidence if item.reason != "unsupported_orientation"]
     templates = {
-        ratio: build_roll_template([item for item in pooled if item.target_ratio == ratio])
+        ratio: build_roll_template([item for item in pooled if item.target_ratio == ratio], min_border_samples)
         for ratio in dict.fromkeys(item.target_ratio for item in evidence)
     }
 

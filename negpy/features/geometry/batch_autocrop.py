@@ -264,10 +264,11 @@ def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[flo
     when that finds no crop, so the caller can fall back to the plain detector."""
     evidence = detect_crop_candidate("frame", image, target_ratio=AspectRatio.FREE, rebate_trim=rebate_trim, deskew=False)
     # A roll of one has no second frame to pool a border with, so the frame's own stands as the
-    # roll's. Its two readings each miss a rebate the other finds: the walk one darker than the
-    # bed beside the holder (a scanner's bottom edge), the bright ring one dimmer than the bed
-    # (a camera scan's clear base). The deeper of the two is the rebate.
-    if len(evidence.border) == len(BORDER_SIDES) and len(evidence.bright_border) == len(BORDER_SIDES):
+    # roll's. The walk reads a base near the bed well; a base dimmer than that (a camera scan's,
+    # the frames that carry frame lines) slips past it and the bright ring finds it instead, so
+    # there the deeper of the two is the rebate.
+    dim = len(evidence.frame_border) == len(BORDER_SIDES)
+    if dim and len(evidence.border) == len(BORDER_SIDES) and len(evidence.bright_border) == len(BORDER_SIDES):
         evidence = replace(
             evidence,
             border=tuple(

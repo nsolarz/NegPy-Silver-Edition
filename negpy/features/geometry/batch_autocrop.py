@@ -7,6 +7,7 @@ a robust roll template, and resolves only frames that retain film-edge evidence.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from typing import Sequence
 
@@ -28,7 +29,16 @@ from negpy.features.geometry.logic import (
     measure_film_border,
     measure_film_edges,
 )
-from negpy.features.geometry.models import FINE_ROTATION_LIMIT
+from negpy.features.geometry.holder import (
+    border_holder,
+    frame_line_border,
+    frame_line_fits,
+    holder_opening,
+    peel_holder,
+    picture_tilt,
+    plateau_border,
+)
+from negpy.features.geometry.models import FINE_ROTATION_LIMIT, AspectRatio
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
 
@@ -51,6 +61,23 @@ _MIN_FITTED_ANGLES = 3
 # because a fit can still lock onto the wrong edge, and one that disagrees with every other
 # frame by more than this probably has.
 _CONFIRMED_ANGLE_TOL = 2.5
+# A picture tilt read from the frame lines replaces the film box's angle when the two differ by
+# more than this. The box is the holder's opening when the film sits in a holder, and that stays
+# square on the scan however the film leans inside it.
+_PICTURE_TILT_DELTA = 0.1
+# Confidence of a film box read from the holder's window, on a frame where the detector found
+# none. Under _TRUSTED_CONFIDENCE, so it never shapes the roll template and the template still
+# corrects it when it sits far off, but as high as a crop borrowed from the template: a window the holder
+# draws is better evidence than the roll's average position.
+_HOLDER_BOX_CONFIDENCE = 0.55
+# A clear base at or above this detection luminance (the bed is near 1.0) is one the border walk
+# reads; below it the frame line stands in. A holder scan's base reads 0.91-0.97, a camera scan's ~0.77.
+_BRIGHT_BASE = 0.85
+# A frame line deeper than this share of the box is a line in the picture, not its edge.
+_MAX_FRAME_LINE_BORDER = 0.12
+# Nor may it move a side more than this past the measured border: a rebate is a few percent of
+# the frame, and a line found deeper than that is a door frame or a horizon.
+_MAX_FRAME_LINE_EXTRA = 0.04
 # Confidence given to a frame whose rect is the threshold box rather than a detected film
 # box. Low: the box is the frame, and every real measurement on it came from the border walk.
 _FALLBACK_CONFIDENCE = 0.30
@@ -102,6 +129,12 @@ class CropEvidence:
     # ever uses it -- see _threshold_fallback_frames.
     fallback_roi: ROI | None = None
     reason: str = ""
+    # Opaque regions connected to the scan border (holder, clips, tabs) on the deskewed canvas,
+    # at canvas_shape. None when the frame had none. resolve_roll_crops peels the crop off them.
+    holder_mask: np.ndarray | None = field(default=None, compare=False, repr=False)
+    # Where the picture's frame line sits inside the film box, per side in BORDER_SIDES order
+    # (NaN where none was found). A floor under `border`: see frame_line_border.
+    frame_border: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -233,14 +266,135 @@ def _no_box_evidence(
     )
 
 
+def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[float, float, float, float] | None:
+    """Auto Crop for one frame on its own, as a normalized (x1, y1, x2, y2) rect at the frame's
+    current angle: the same evidence and resolution Crop All Frames uses (holder trim, frame
+    lines, the nearest standard ratio of the picture), with the frame as a roll of one. None
+    when that finds no crop, so the caller can fall back to the plain detector."""
+    evidence = detect_crop_candidate("frame", image, target_ratio=AspectRatio.FREE, rebate_trim=rebate_trim, deskew=False)
+    # A roll of one has no second frame to pool a border with, so the frame's own stands as the
+    # roll's. The walk reads a base near the bed well; a base dimmer than that (a camera scan's,
+    # the frames that carry frame lines) slips past it and the bright ring finds it instead, so
+    # there the deeper of the two is the rebate.
+    dim = len(evidence.frame_border) == len(BORDER_SIDES)
+    if dim and len(evidence.border) == len(BORDER_SIDES) and len(evidence.bright_border) == len(BORDER_SIDES):
+        evidence = replace(
+            evidence,
+            border=tuple(
+                float(np.nanmax([walk, ring])) if np.isfinite(walk) or np.isfinite(ring) else float("nan")
+                for walk, ring in zip(evidence.border, evidence.bright_border, strict=True)
+            ),
+        )
+    if dim:
+        # Nor is there a roll median for a side whose frame line this frame could not read. The
+        # opposite side's line is the nearest stand-in: film sits in its gate with about the same
+        # rebate on both long sides, and on both short ones.
+        top, bottom, left, right = evidence.frame_border
+        evidence = replace(
+            evidence,
+            frame_border=(
+                top if np.isfinite(top) else bottom,
+                bottom if np.isfinite(bottom) else top,
+                left if np.isfinite(left) else right,
+                right if np.isfinite(right) else left,
+            ),
+        )
+    crops = resolve_roll_crops([evidence], min_border_samples=1)
+    if not crops or abs(crops[0].correction_angle) > 1e-4:
+        return None
+    rect = crops[0].crop_rect
+    if evidence.roi is not None:
+        rect = _clear_tilt_wedges(rect, image, evidence)
+    return rect
+
+
+# A frame line read more than this share of the box away from the crop line is some other edge
+# in the picture, not the line the crop sits on.
+_LINE_NEAR_CROP = 0.02
+# Film leans in its holder by well under a degree; a steeper straight edge is the picture's own.
+_MAX_LINE_SLOPE = 0.015
+
+
+def _clear_tilt_wedges(
+    rect: tuple[float, float, float, float], image: ImageBuffer, evidence: CropEvidence
+) -> tuple[float, float, float, float]:
+    """A frame Auto Crop does not straighten leans inside the crop, and its border, measured to
+    the middle of each leaning edge, leaves a wedge of rebate at one end of every side. Each side
+    moves in by half of what the picture's tilt drops along it, and further where its own frame
+    line, read near the crop line, still reaches past it at its deeper end. Then the ratio is set
+    again."""
+    lum = _detection_luma(image)
+    roi = evidence.roi
+    h, w = evidence.canvas_shape
+    y1, y2, x1, x2 = _pixel_roi(rect, (h, w))
+    ry1, ry2, rx1, rx2 = (int(v) for v in roi)
+    tilt = picture_tilt(lum, roi)
+    slope = abs(math.tan(math.radians(tilt))) if tilt is not None and abs(tilt) >= 0.05 else 0.0
+    dy = int(math.ceil(0.5 * (x2 - x1) * slope))
+    dx = int(math.ceil(0.5 * (y2 - y1) * slope))
+    fits = dict(zip(("top", "bottom", "left", "right"), frame_line_fits(lum, roi), strict=True))
+
+    def need(side: str, inset: int, span: tuple[int, int], edge: int, extent: int) -> int:
+        """Pixels inward from the box edge the crop line must sit on *side*."""
+        fit = fits[side]
+        if fit is None:
+            return inset
+        line_slope, start = fit
+        if abs(line_slope) > _MAX_LINE_SLOPE:
+            return inset
+        ends = [start + line_slope * a for a in span]
+        if abs(0.5 * (ends[0] + ends[1]) - edge) > extent * _LINE_NEAR_CROP:
+            return inset
+        return max(inset, int(math.ceil(max(ends))) + 1)
+
+    bw, bh = rx2 - rx1, ry2 - ry1
+    cols, rows = (x1 - rx1, x2 - rx1), (y1 - ry1, y2 - ry1)
+    top = need("top", y1 - ry1 + dy, cols, y1 - ry1, bh)
+    bottom = need("bottom", ry2 - y2 + dy, cols, ry2 - y2, bh)
+    left = need("left", x1 - rx1 + dx, rows, x1 - rx1, bw)
+    right = need("right", rx2 - x2 + dx, rows, rx2 - x2, bw)
+    box = (ry1 + top, ry2 - bottom, rx1 + left, rx2 - right)
+    if box == (y1, y2, x1, x2):
+        return rect
+    box = (max(box[0], y1), min(box[1], y2), max(box[2], x1), min(box[3], x2))
+    if box[1] - box[0] < 8 or box[3] - box[2] < 8:
+        return rect
+    y1, y2, x1, x2 = _apply_target_ratio(box, (h, w), evidence.target_ratio)
+    return (x1 / w, y1 / h, x2 / w, y2 / h)
+
+
+def _holder_box(image: ImageBuffer, detection: AutocropDetection) -> AutocropDetection | None:
+    """*detection* given the holder's window as its film box, or None when the scan shows no
+    holder window. A holder that covers everything outside the film hides the light bed the
+    film detector looks for, and its window is the same box the detector finds on the frames
+    where it succeeds."""
+    opening = holder_opening(border_holder(_detection_luma(image)))
+    if opening is None:
+        return None
+    return AutocropDetection(
+        roi=opening,
+        correction_angle=0.0,
+        confidence=_HOLDER_BOX_CONFIDENCE,
+        supported_sides=frozenset(),
+        supported_corners=frozenset(),
+        evidence_sources=(*detection.evidence_sources, "holder_window"),
+        geometry_score=0.0,
+        vertical_edge_contrast=detection.vertical_edge_contrast,
+        vertical_edge_profile=np.asarray(detection.vertical_edge_profile, dtype=np.float32),
+    )
+
+
 def detect_crop_candidate(
     key: str,
     image: ImageBuffer,
     *,
     target_ratio: str = "3:2",
     rebate_trim: float = 1.0,
+    deskew: bool = True,
 ) -> CropEvidence:
     """Collect crop, deskew, and edge evidence for one transformed preview.
+
+    With *deskew* off the frame keeps its angle: single-frame Auto Crop sets only the crop.
 
     The caller must apply flat-field correction, coarse rotation, flips, existing
     fine rotation, and distortion first.  A portrait canvas takes no part in the roll,
@@ -252,7 +406,7 @@ def detect_crop_candidate(
         skew = _edge_fit(image)
         # The roll template cannot place this frame, but the single-frame detector reads it
         # like any other. Abstaining would leave batch worse than Auto on the same frame.
-        own_angle = skew if skew is not None else 0.0
+        own_angle = skew if skew is not None and deskew else 0.0
         own_image = apply_fine_rotation(image, own_angle) if abs(own_angle) > 1e-4 else image
         try:
             own_roi = get_autocrop_coords(own_image, target_ratio_str=target_ratio, rebate_trim=rebate_trim)
@@ -274,6 +428,8 @@ def detect_crop_candidate(
         )
 
     initial = detect_film_bounds_with_confidence(image)
+    if initial.roi is None:
+        initial = _holder_box(image, initial) or initial
     correction = float(initial.correction_angle) if initial.roi is not None else 0.0
     if not np.isfinite(correction) or abs(correction) > _MAX_AUTOMATIC_DESKEW:
         correction = 0.0
@@ -295,9 +451,23 @@ def detect_crop_candidate(
         elif initial.roi is None:
             return _no_box_evidence(key, image, initial, 0.0, False, target_ratio, rebate_trim)
 
+    # The film box can be a holder's opening, square however the film leans in it. The frame
+    # line is the picture's own edge, so where two sides of it agree on another tilt, it wins.
+    # The box is still found at the box's own angle and carried over: found again at the
+    # picture's, the detector can settle on another edge and move the crop sideways.
+    picture_angle: float | None = None
+    if initial.roi is not None:
+        tilt = picture_tilt(_detection_luma(image), initial.roi)
+        if tilt is not None and abs(tilt - correction) > _PICTURE_TILT_DELTA:
+            picture_angle = float(np.clip(tilt, -_MAX_AUTOMATIC_DESKEW, _MAX_AUTOMATIC_DESKEW))
+
+    if not deskew:
+        correction, angle_confident, picture_angle = 0.0, False, None
     corrected = apply_fine_rotation(image, correction) if abs(correction) > 1e-4 else image
     # The detector is deterministic, so an unrotated frame reuses its detection.
     final = initial if corrected is image else detect_film_bounds_with_confidence(corrected)
+    if final.roi is None:
+        final = _holder_box(corrected, final) or final
     if final.roi is None:
         if initial.roi is None:
             # Keeps the fallback payload: an opaque-holder roll's template rests on it.
@@ -315,6 +485,14 @@ def detect_crop_candidate(
             vertical_edge_profile=np.asarray(final.vertical_edge_profile, dtype=np.float32),
             reason="deskew_no_consensus",
         )
+
+    if picture_angle is not None:
+        shape = corrected.shape[:2]
+        rect = _map_rect_between_rotations(_normalized_roi(final.roi, shape), shape, correction, picture_angle)
+        corrected = apply_fine_rotation(image, picture_angle) if abs(picture_angle) > 1e-4 else image
+        final = replace(final, roi=_pixel_roi(rect, shape))
+        correction = picture_angle
+        angle_confident = True
 
     # The film box, not the exposed image area: only the measurement happens here, and
     # resolve_roll_crops decides using the whole roll.
@@ -339,6 +517,7 @@ def detect_crop_candidate(
         )
 
     confidence = float(np.clip(final.confidence, 0.0, 1.0))
+    holder = border_holder(lum)
     return CropEvidence(
         key=key,
         canvas_shape=corrected.shape[:2],
@@ -356,6 +535,8 @@ def detect_crop_candidate(
         vertical_edge_profile=np.asarray(final.vertical_edge_profile, dtype=np.float32),
         border=border,
         bright_border=bright_border,
+        holder_mask=holder if holder.any() else None,
+        frame_border=_dim_base_border(lum, roi) if _dim_base(lum, roi) else (),
     )
 
 
@@ -383,7 +564,7 @@ def _mad(values: np.ndarray, center: float | None = None) -> float:
     return float(np.median(np.abs(values - pivot)))
 
 
-def _roll_border(evidence: Sequence[CropEvidence]) -> tuple[tuple[float, ...], int]:
+def _roll_border(evidence: Sequence[CropEvidence], min_samples: int = _MIN_BORDER_SAMPLES) -> tuple[tuple[float, ...], int]:
     """Median border thickness per side across every frame that measured one.
 
     Pooled over all detections, not the trusted subset: thickness is a property of the
@@ -404,10 +585,65 @@ def _roll_border(evidence: Sequence[CropEvidence]) -> tuple[tuple[float, ...], i
         values = columns[:, index]
         values = values[np.isfinite(values)]
         counts.append(values.size)
-        medians.append(float(np.median(values)) if values.size >= _MIN_BORDER_SAMPLES else float("nan"))
+        medians.append(float(np.median(values)) if values.size >= min_samples else float("nan"))
     if not any(np.isfinite(value) for value in medians):
         return (), max(counts)
     return tuple(medians), max(counts)
+
+
+def _dim_base(lum: np.ndarray, roi: ROI) -> bool:
+    """True when the film's clear base reads well under the bed, as on a camera scan under a
+    dimmer light. The border walk is tuned for a base near the bed and measures it well there;
+    only below that does the frame line have to stand in, and only there is it trusted, since a
+    strong line in the picture can pass for one."""
+    y1, y2, x1, x2 = roi
+    sub = lum[y1:y2, x1:x2]
+    h, w = sub.shape[:2]
+    if h < 20 or w < 20:
+        return False
+    # The base is the bright part of a thin ring inside the box: the rebate, with sprocket holes
+    # and picture making up the rest of it.
+    d = max(2, int(min(h, w) * 0.02))
+    ring = np.concatenate([sub[:d].ravel(), sub[-d:].ravel(), sub[:, :d].ravel(), sub[:, -d:].ravel()])
+    return float(np.percentile(ring, 75)) < _BRIGHT_BASE
+
+
+def _dim_base_border(lum: np.ndarray, roi: ROI) -> tuple[float, ...]:
+    """Where the picture starts inside a dim-base film box, per side: the deeper of the frame line
+    and the end of the rebate's flat plateau. Each finds sides the other misses: the line where
+    the picture is bright against the base, the plateau where its shadows sit just under it."""
+    lines = frame_line_border(lum, roi)
+    plateau = plateau_border(lum, roi)
+    return tuple(
+        float(np.nanmax([line, flat])) if np.isfinite(line) or np.isfinite(flat) else float("nan")
+        for line, flat in zip(lines, plateau, strict=True)
+    )
+
+
+def _roll_frame_lines(evidence: Sequence[CropEvidence]) -> tuple[float, ...]:
+    """Median frame-line depth per side across the roll; NaN where too few frames found one.
+    A side whose line a frame could not read (dark picture against the rebate, a strong bow)
+    sits about where the roll's other frames found theirs."""
+    found = [item.frame_border for item in evidence if len(item.frame_border) == len(BORDER_SIDES)]
+    if not found:
+        return ()
+    columns = np.asarray(found, dtype=np.float64)
+    medians = []
+    for index in range(len(BORDER_SIDES)):
+        values = columns[:, index]
+        values = values[np.isfinite(values) & (values < _MAX_FRAME_LINE_BORDER)]
+        medians.append(float(np.median(values)) if values.size >= _MIN_BORDER_SAMPLES else float("nan"))
+    return tuple(medians)
+
+
+def _frame_lines(own: tuple[float, ...], roll: tuple[float, ...]) -> tuple[float, ...]:
+    """The frame's own frame-line depths, each NaN side filled from the roll's median."""
+    if len(own) != len(BORDER_SIDES):
+        own = (float("nan"),) * len(BORDER_SIDES)
+    if len(roll) != len(BORDER_SIDES):
+        roll = (float("nan"),) * len(BORDER_SIDES)
+    lines = tuple(mine if np.isfinite(mine) else theirs for mine, theirs in zip(own, roll, strict=True))
+    return lines if any(np.isfinite(v) for v in lines) else ()
 
 
 def _threshold_fallback_frames(evidence: Sequence[CropEvidence]) -> list[CropEvidence]:
@@ -436,7 +672,7 @@ def _roi_coverage(roi: ROI, shape: tuple[int, int]) -> float:
     return max(0.0, (y2 - y1)) * max(0.0, (x2 - x1)) / float(height * width)
 
 
-def build_roll_template(evidence: Sequence[CropEvidence]) -> RollCropTemplate | None:
+def build_roll_template(evidence: Sequence[CropEvidence], min_border_samples: int = _MIN_BORDER_SAMPLES) -> RollCropTemplate | None:
     """Build a median/MAD roll template from multi-side, trustworthy detections."""
     trusted = [
         item
@@ -448,8 +684,14 @@ def build_roll_template(evidence: Sequence[CropEvidence]) -> RollCropTemplate | 
     ]
     if len(trusted) < _MIN_TRUSTED_FRAMES < len(evidence):
         trusted = []
-    border, border_samples = _roll_border(evidence)
+    border, border_samples = _roll_border(evidence, min_border_samples)
     from_fallback = False
+    if not trusted:
+        # A roll whose holder hides the light bed on every frame: the windows it draws are the
+        # film boxes the detector would have found.
+        trusted = [item for item in evidence if item.roi is not None and "holder_window" in item.evidence_sources]
+        if len(trusted) < _MIN_TRUSTED_FRAMES < len(evidence):
+            trusted = []
     if not trusted:
         trusted = _threshold_fallback_frames(evidence)
         from_fallback = True
@@ -720,12 +962,13 @@ def resolve_roll_crops(
     evidence: Sequence[CropEvidence],
     *,
     safety_border: float = _DEFAULT_SAFETY_BORDER,
+    min_border_samples: int = _MIN_BORDER_SAMPLES,
 ) -> list[ResolvedCrop]:
     """Resolve trustworthy and template-supported frames; ambiguous frames abstain."""
     # A portrait frame's rect and fitted angle describe a different canvas.
     pooled = [item for item in evidence if item.reason != "unsupported_orientation"]
     templates = {
-        ratio: build_roll_template([item for item in pooled if item.target_ratio == ratio])
+        ratio: build_roll_template([item for item in pooled if item.target_ratio == ratio], min_border_samples)
         for ratio in dict.fromkeys(item.target_ratio for item in evidence)
     }
 
@@ -735,6 +978,7 @@ def resolve_roll_crops(
     if not any(template is not None for template in templates.values()):
         return results
 
+    roll_lines = _roll_frame_lines(pooled)
     for item in evidence:
         if item.reason == "unsupported_orientation":
             continue
@@ -765,6 +1009,7 @@ def resolve_roll_crops(
             confidence = min(0.55, template.confidence * 0.72)
 
         angle = item.correction_angle
+        own_angle = angle
         angle_tol = max(0.55, 4.0 * template.angle_mad)
         # A confirmed fit outranks the roll outright. Tilt is not a roll constant: frames sit
         # in the holder however they were put there, and the measured spread runs past 3 degrees
@@ -788,19 +1033,37 @@ def resolve_roll_crops(
         angle = float(np.clip(angle, -FINE_ROTATION_LIMIT, FINE_ROTATION_LIMIT))
 
         border = _resolve_border(item.border, template.border, item.bright_border)
+        # The rebate ends where the picture begins: a frame line found deeper than the
+        # measured border wins, since the walk misses a rebate that reads well below the bed.
+        lines = _frame_lines(item.frame_border, roll_lines)
+        if lines:
+            if len(border) != len(BORDER_SIDES):
+                border = (0.0,) * len(BORDER_SIDES)
+            border = tuple(
+                max(own, min(line, own + _MAX_FRAME_LINE_EXTRA)) if np.isfinite(line) and line < _MAX_FRAME_LINE_BORDER else own
+                for own, line in zip(border, lines, strict=True)
+            )
         if item.rebate_trim != 1.0:
             border = tuple(value * item.rebate_trim for value in border)
         inset = _inset_rect_by_border(rect, border)
         trimmed = inset != rect
         roi = _pixel_roi(inset, item.canvas_shape)
-        if trimmed:
-            # Only the inset breaks the ratio, so only the inset re-imposes it. An untrimmed
-            # rect passes through exactly, keeping half-open pixel bounds.
-            roi = _apply_target_ratio(roi, item.canvas_shape, item.target_ratio)
         # A measured inset already lands on the rebate edge, so padding it back out by an
         # unrelated fraction would restore the rebate.
         pad_ratio = 0.0 if trimmed else safety_border
-        y1, y2, x1, x2 = add_uniform_safety_border(roi, item.canvas_shape, pad_ratio)
+        roi = add_uniform_safety_border(roi, item.canvas_shape, pad_ratio)
+        # Holder edges and clips left inside the crop print as white blocks. The mask was read
+        # at the frame's own angle, so a frame the roll re-rotated has none that lines up.
+        peeled = roi
+        if item.holder_mask is not None and angle == own_angle:
+            peeled = peel_holder(item.holder_mask, roi)
+        # The shape is taken last, from the picture alone: the rebate and the holder are gone,
+        # so Free settles on the standard ratio nearest the picture, not the film box. A set
+        # ratio is broken only by the inset or the peel, and an untouched rect passes through
+        # exactly, keeping half-open pixel bounds.
+        if trimmed or peeled != roi or item.target_ratio == AspectRatio.FREE:
+            roi = _apply_target_ratio(peeled, item.canvas_shape, item.target_ratio)
+        y1, y2, x1, x2 = roi
         h, w = item.canvas_shape
         if y2 <= y1 or x2 <= x1:
             continue

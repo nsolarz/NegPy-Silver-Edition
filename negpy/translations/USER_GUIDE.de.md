@@ -90,19 +90,21 @@ Die Falte **Messwerte** enthält Zahlen zum Scan. Ein bernsteinfarbener Wert ist
 *   **Reparatur**: Anteil des Bildes, den die Staubentfernung neu geschrieben hat.
 *   **Gamut**: Anteil, den der Proof-Drucker nicht drucken kann, solange du einen Softproof nutzt.
 
-<!-- panel:autocrop src:3047f00d -->
+<!-- panel:autocrop src:431205ca -->
 ### 4.1 Zuschnitt
 
 Wähle den Teil des Bildes, der bleibt, von Hand oder mit dem Auto-Zuschnitt.
 
 *   **Zeichnen**: Ziehe einen Zuschnitt auf das Bild. Ziehe an einer Ecke, um die Größe zu ändern, im Inneren, um ihn zu verschieben, oder außerhalb des Rahmens, um ihn zu drehen. `Enter` oder **Fertig** behält den Zuschnitt, `Esc` stellt den vorherigen Zuschnitt wieder her. Das **×** entfernt einen gezeichneten Zuschnitt. Beim Zeichnen wird der Auto-Zuschnitt ausgeschaltet.
 *   **Auto-Zuschnitt** (auch in der Leiste des Tabs Geometrie): findet die Ränder des Bildes und schneidet darauf zu.
-*   **Verhältnis**: die Form des Zuschnitts, zum Beispiel `3:2` oder `1:1`, passend zum Bild gedreht. **Frei** nutzt die Form, die NegPy findet, und du kannst jeweils eine Seite ziehen. **Erkennen** wählt die nächste Standardform.
+*   **Verhältnis**: die Form des Zuschnitts, zum Beispiel `3:2` oder `1:1`, passend zum Bild gedreht. **Frei** nutzt die Form, die NegPy findet, und du kannst jeweils eine Seite ziehen. **Erkennen** wählt die nächste Standardform. Der Auto-Zuschnitt beachtet es nicht: Er schneidet auf die Standardform zu, die dem Bild am nächsten ist, gemessen innerhalb von Filmrand und Halter.
 *   **Hilfslinien**: Kompositionslinien, zum Beispiel Drittel, während du zeichnest. Die Dreh-Schaltfläche dreht sie.
 *   **Modus** (Falte Auto-Zuschnitt-Einstellungen): **Nur Bild** schneidet auf das Bild zu. **Filmrand** behält den ganzen Film mit Rand und Perforation.
 *   **Zuschnitt-Versatz** und **Randbeschnitt** (Falte unter Modus): verschieben den Zuschnitt nach innen (positiv) oder außen (negativ) gegenüber dem gefundenen Rand und legen fest, wie weit er in den Filmrand schneidet (Nur Bild). 0% hält am Filmrand an, 100% am Bildrand. Über 100% schneidet ins Bild, um einen weißen Rand zu entfernen.
 *   **Erst ausrichten**: richtet das Bild an seinen Filmkanten aus, bevor der Auto-Zuschnitt es zuschneidet.
 *   **Alle Bilder zuschneiden** (Nur Bild): schneidet alle Bilder zusammen zu. Klare Bilder helfen unklaren, und gezeichnete Zuschnitte bleiben.
+
+In einem Filmhalter richtet **Alle Bilder zuschneiden** jedes Bild an seiner eigenen Bildkante aus, sodass ein schief im geraden Halter liegender Streifen gerade herauskommt. Außerdem schneidet es über die Kanten und Klammern des Halters hinaus nach innen, die als weiße Blöcke gedruckt würden, um bis zu 12 % des Bildes.
 
 Der Auto-Zuschnitt braucht die Scannerlichtquelle oder den Halter als hellsten Teil des Scans. Er lässt ein Bild unverändert, wenn das Bild so hell ist wie die Lichtquelle oder das nächste Bild einen großen Teil einer Seite füllt. Schneide ein solches Bild von Hand zu oder nutze **Filmrand** und schneide nach innen.
 

@@ -39,7 +39,7 @@ from negpy.infrastructure.loaders.factory import loader_factory
 from negpy.infrastructure.loaders.helpers import unsupported_raw_reason
 from negpy.features.rgbscan.models import RgbScanConfig, is_rgb_triplet
 from negpy.features.stitch.models import StitchConfig, stitch_active
-from negpy.features.geometry.models import squares_on_arm
+from negpy.features.geometry.models import AspectRatio, squares_on_arm
 from negpy.features.geometry.processor import GeometryProcessor
 from negpy.features.geometry.skew import squared_geometry
 from negpy.infrastructure.display.color_spaces import WORKING_COLOR_SPACE
@@ -1803,7 +1803,9 @@ class BatchAutoCropWorker(QObject):
             evidence = detect_crop_candidate(
                 f"{index}:{file_info.get('hash', '')}",
                 transformed,
-                target_ratio=config.geometry.autocrop_ratio,
+                # Auto Crop takes its shape from the picture: the standard ratio nearest it.
+                # The Crop card's Ratio shapes a crop drawn by hand.
+                target_ratio=AspectRatio.FREE,
                 rebate_trim=config.geometry.autocrop_rebate_trim,
             )
             return evidence, keystone

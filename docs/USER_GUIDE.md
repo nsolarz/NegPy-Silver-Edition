@@ -264,12 +264,14 @@ Choose the part of the picture to keep, by hand or with Auto Crop.
 
 *   **Draw**: drag a crop on the picture. Drag a corner to resize it, the inside to move it, or outside the box to rotate. `Enter` or **Done** keeps the crop, and `Esc` puts back the crop you had before. The **×** removes a crop you drew. Drawing turns Auto Crop off.
 *   **Auto Crop** (also on the Geometry tab's bar): finds the edges of the picture and crops to them.
-*   **Ratio**: the crop shape, such as `3:2` or `1:1`, turned to fit the frame. **Free** uses the shape NegPy finds, and you can drag one side at a time. **Detect** picks the nearest standard shape.
+*   **Ratio**: the shape of a crop you draw, such as `3:2` or `1:1`, turned to fit the frame. **Free** lets you drag one side at a time, and **Detect** picks the nearest standard shape. Auto Crop always uses the standard shape nearest the picture inside the border.
 *   **Guide**: composition lines, such as thirds, while you draw. The rotate button turns them.
 *   **Mode** (Auto Crop Settings fold): **Image only** crops to the picture. **Film edge** keeps the whole film with its border and holes.
 *   **Crop Offset** and **Rebate Trim** (fold under Mode): move the crop inside (positive) or outside (negative) the found edge, and set how far it cuts into the film border (Image only). 0% stops at the film edge and 100% at the picture edge; above 100% cuts into the picture to remove a white border.
 *   **Square First**: straightens the frame to its film edges before Auto Crop crops it.
 *   **Crop All Frames** (Image only): crops every frame together. Clear frames help unclear ones, and crops you drew stay.
+
+In a film holder, Crop All Frames straightens each picture by its own frame line, so a strip askew in a straight holder comes out square. It also crops in past the holder's edges and clips, which print as white blocks, by up to 12% of the frame.
 
 Auto Crop needs the scanner light or holder to be the brightest part of the scan. It leaves a frame alone when the picture is as bright as the light, or when the next frame fills a large part of one side. Crop such a frame by hand, or use **Film edge** and trim in.
 

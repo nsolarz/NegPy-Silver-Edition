@@ -263,8 +263,18 @@ def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[flo
     lines, the nearest standard ratio of the picture), with the frame as a roll of one. None
     when that finds no crop, so the caller can fall back to the plain detector."""
     evidence = detect_crop_candidate("frame", image, target_ratio=AspectRatio.FREE, rebate_trim=rebate_trim, deskew=False)
-    # A roll of one has no second frame to tell a rebate from a bright picture edge, so its
-    # own measured border stands as the roll's: the border walk on that frame, as a roll uses it.
+    # A roll of one has no second frame to pool a border with, so the frame's own stands as the
+    # roll's. Its two readings each miss a rebate the other finds: the walk one darker than the
+    # bed beside the holder (a scanner's bottom edge), the bright ring one dimmer than the bed
+    # (a camera scan's clear base). The deeper of the two is the rebate.
+    if len(evidence.border) == len(BORDER_SIDES) and len(evidence.bright_border) == len(BORDER_SIDES):
+        evidence = replace(
+            evidence,
+            border=tuple(
+                float(np.nanmax([walk, ring])) if np.isfinite(walk) or np.isfinite(ring) else float("nan")
+                for walk, ring in zip(evidence.border, evidence.bright_border, strict=True)
+            ),
+        )
     crops = resolve_roll_crops([evidence], min_border_samples=1)
     if not crops or abs(crops[0].correction_angle) > 1e-4:
         return None

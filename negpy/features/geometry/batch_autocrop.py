@@ -7,6 +7,7 @@ a robust roll template, and resolves only frames that retain film-edge evidence.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from typing import Sequence
 
@@ -28,7 +29,7 @@ from negpy.features.geometry.logic import (
     measure_film_border,
     measure_film_edges,
 )
-from negpy.features.geometry.holder import border_holder, frame_line_border, holder_opening, peel_holder, picture_tilt
+from negpy.features.geometry.holder import border_holder, frame_line_border, holder_opening, peel_holder, picture_tilt, plateau_border
 from negpy.features.geometry.models import FINE_ROTATION_LIMIT, AspectRatio
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
@@ -293,7 +294,31 @@ def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[flo
     crops = resolve_roll_crops([evidence], min_border_samples=1)
     if not crops or abs(crops[0].correction_angle) > 1e-4:
         return None
-    return crops[0].crop_rect
+    rect = crops[0].crop_rect
+    if evidence.roi is not None:
+        rect = _clear_tilt_wedges(rect, image, evidence)
+    return rect
+
+
+def _clear_tilt_wedges(
+    rect: tuple[float, float, float, float], image: ImageBuffer, evidence: CropEvidence
+) -> tuple[float, float, float, float]:
+    """A frame Auto Crop does not straighten leans inside the crop, and its border, measured to
+    the middle of each leaning edge, leaves a wedge of rebate at one end of every side. Each side
+    moves in by half of what its edge drops along the crop, then the ratio is set again."""
+    tilt = picture_tilt(_detection_luma(image), evidence.roi)
+    if tilt is None or abs(tilt) < 0.05:
+        return rect
+    h, w = evidence.canvas_shape
+    y1, y2, x1, x2 = _pixel_roi(rect, (h, w))
+    slope = abs(math.tan(math.radians(tilt)))
+    dy = int(math.ceil(0.5 * (x2 - x1) * slope))
+    dx = int(math.ceil(0.5 * (y2 - y1) * slope))
+    roi = (y1 + dy, y2 - dy, x1 + dx, x2 - dx)
+    if roi[1] - roi[0] < 8 or roi[3] - roi[2] < 8:
+        return rect
+    y1, y2, x1, x2 = _apply_target_ratio(roi, (h, w), evidence.target_ratio)
+    return (x1 / w, y1 / h, x2 / w, y2 / h)
 
 
 def _holder_box(image: ImageBuffer, detection: AutocropDetection) -> AutocropDetection | None:
@@ -469,7 +494,7 @@ def detect_crop_candidate(
         border=border,
         bright_border=bright_border,
         holder_mask=holder if holder.any() else None,
-        frame_border=frame_line_border(lum, roi) if _dim_base(lum, roi) else (),
+        frame_border=_dim_base_border(lum, roi) if _dim_base(lum, roi) else (),
     )
 
 
@@ -539,6 +564,18 @@ def _dim_base(lum: np.ndarray, roi: ROI) -> bool:
     d = max(2, int(min(h, w) * 0.02))
     ring = np.concatenate([sub[:d].ravel(), sub[-d:].ravel(), sub[:, :d].ravel(), sub[:, -d:].ravel()])
     return float(np.percentile(ring, 75)) < _BRIGHT_BASE
+
+
+def _dim_base_border(lum: np.ndarray, roi: ROI) -> tuple[float, ...]:
+    """Where the picture starts inside a dim-base film box, per side: the deeper of the frame line
+    and the end of the rebate's flat plateau. Each finds sides the other misses: the line where
+    the picture is bright against the base, the plateau where its shadows sit just under it."""
+    lines = frame_line_border(lum, roi)
+    plateau = plateau_border(lum, roi)
+    return tuple(
+        float(np.nanmax([line, flat])) if np.isfinite(line) or np.isfinite(flat) else float("nan")
+        for line, flat in zip(lines, plateau, strict=True)
+    )
 
 
 def _roll_frame_lines(evidence: Sequence[CropEvidence]) -> tuple[float, ...]:

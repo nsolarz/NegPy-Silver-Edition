@@ -208,6 +208,75 @@ def frame_line_border(lum: np.ndarray, roi: ROI) -> tuple[float, ...]:
     return tuple(out)
 
 
+# A pixel within this of the clear base's level reads as base: the rebate is one flat plateau,
+# and a negative's picture never reads brighter than its own base.
+_BASE_TOL = 0.035
+# A boundary line is rebate while at least this share of it reads as base...
+_REBATE_LINE = 0.5
+# ...and the walk carries on past it while this share still does, through the ragged run where a
+# bowed or tilted frame edge crosses the lines, for at most _REBATE_TAIL of the box.
+_REBATE_TAIL_SHARE = 0.25
+_REBATE_TAIL = 0.006
+# The ramp from holder up to base at the box edge, which the walk steps over, and its deepest
+# allowed reach as a share of the box.
+_RAMP = 0.03
+_MAX_REBATE = 0.08
+
+
+def plateau_border(lum: np.ndarray, roi: ROI) -> tuple[float, ...]:
+    """Per side (top, bottom, left, right), how deep the clear rebate runs inside the film box
+    *roi*, as a fraction of the box across that side. Read where the frame line is too faint to
+    find: a camera scan's rebate is one flat plateau at the base level, and the picture's thin
+    shadows sit only a little under it, which no edge detector separates but a level test does.
+
+    Lines are walked inward from each box edge, stepping over holder and the ramp up to the base,
+    while at least half of each line reads as base."""
+    y1, y2, x1, x2 = (int(v) for v in roi)
+    sub = np.asarray(lum[y1:y2, x1:x2], dtype=np.float32)
+    h, w = sub.shape[:2]
+    if h < 40 or w < 40:
+        return (float("nan"),) * len(_SIDES)
+    level = (holder_level(lum) or HOLDER_LEVEL) * 2.0
+    opaque = sub < level
+    d = max(3, int(min(h, w) * 0.04))
+    ring = np.concatenate([sub[:d].ravel(), sub[-d:].ravel(), sub[:, :d].ravel(), sub[:, -d:].ravel()])
+    ring = ring[ring >= level]
+    if ring.size == 0:
+        return (float("nan"),) * len(_SIDES)
+    base = float(np.percentile(ring, 75)) - _BASE_TOL
+    sides = {
+        "top": (sub, opaque, h),
+        "bottom": (sub[::-1], opaque[::-1], h),
+        "left": (sub.T, opaque.T, w),
+        "right": (sub.T[::-1], opaque.T[::-1], w),
+    }
+    out: list[float] = []
+    for side in _SIDES:
+        lines, holes, extent = sides[side]
+        cap = int(extent * _MAX_REBATE)
+        depth, seen = 0, False
+        for i in range(cap):
+            keep = ~holes[i]
+            if keep.sum() < 0.3 * keep.size:
+                depth = i + 1  # holder across most of the line
+                continue
+            share = float((lines[i][keep] >= base).mean())
+            if share >= _REBATE_LINE:
+                depth, seen = i + 1, True
+            elif not seen and i < extent * _RAMP:
+                depth = i + 1  # the ramp from holder up to base
+            else:
+                break
+        tail = depth
+        while seen and tail < min(cap, depth + int(extent * _REBATE_TAIL)):
+            keep = ~holes[tail]
+            if keep.sum() and float((lines[tail][keep] >= base).mean()) < _REBATE_TAIL_SHARE:
+                break
+            tail += 1
+        out.append(tail / extent if seen else float("nan"))
+    return tuple(out)
+
+
 def holder_level(lum: np.ndarray) -> float | None:
     """The luminance below which this scan's holder lies, or None when nothing opaque touches the
     scan's border (no holder in shot)."""

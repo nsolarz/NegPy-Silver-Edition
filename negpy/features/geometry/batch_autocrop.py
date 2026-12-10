@@ -276,6 +276,20 @@ def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[flo
                 for walk, ring in zip(evidence.border, evidence.bright_border, strict=True)
             ),
         )
+    if dim:
+        # Nor is there a roll median for a side whose frame line this frame could not read. The
+        # opposite side's line is the nearest stand-in: film sits in its gate with about the same
+        # rebate on both long sides, and on both short ones.
+        top, bottom, left, right = evidence.frame_border
+        evidence = replace(
+            evidence,
+            frame_border=(
+                top if np.isfinite(top) else bottom,
+                bottom if np.isfinite(bottom) else top,
+                left if np.isfinite(left) else right,
+                right if np.isfinite(right) else left,
+            ),
+        )
     crops = resolve_roll_crops([evidence], min_border_samples=1)
     if not crops or abs(crops[0].correction_angle) > 1e-4:
         return None

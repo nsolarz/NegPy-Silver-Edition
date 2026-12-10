@@ -10,6 +10,8 @@ import pytest
 from negpy.features.geometry.batch_autocrop import detect_crop_candidate, resolve_roll_crops
 from negpy.features.geometry.holder import (
     border_holder,
+    frame_line_border,
+    frame_line_fits,
     holder_level,
     holder_opening,
     peel_holder,
@@ -147,3 +149,62 @@ def test_peel_takes_a_thin_lip_off_the_edge_it_lies_along() -> None:
     assert (x1, x2, y2) == (0, 1100, 1100)
     assert y1 <= 8
     assert not holder[y1:y2, x1:x2].any()
+
+
+@pytest.mark.parametrize(("width", "height", "expected"), [(0.86, 0.6, 1.5), (0.62, 0.6, 1.0)])
+def test_free_crop_snaps_to_the_standard_ratio_nearest_the_picture(width: float, height: float, expected: float) -> None:
+    """A picture close to 3:2 (or 1:1) is cropped to exactly that, measured inside the film box."""
+    h, w = 1000, 1500
+    image = np.full((h, w, 3), 0.01, dtype=np.float32)  # holder all round
+    py1, px1 = int(h * (0.5 - height / 2)), int(w * 0.5 - h * width / 2)
+    py2, px2 = py1 + int(h * height), px1 + int(h * width)
+    rebate = 15
+    image[py1 - rebate : py2 + rebate, px1 - rebate : px2 + rebate] = 0.7  # film base in the holder's window
+    ys, xs = np.mgrid[py1:py2, px1:px2]
+    image[py1:py2, px1:px2] = (0.3 + 0.1 * np.sin(xs / 17.0) * np.cos(ys / 23.0))[..., None]
+    evidence = [detect_crop_candidate(f"f{i}", image, target_ratio="Free") for i in range(5)]
+
+    crops = resolve_roll_crops(evidence)
+
+    assert len(crops) == 5
+    x1, y1, x2, y2 = crops[0].crop_rect
+    assert (x2 - x1) * w / ((y2 - y1) * h) == pytest.approx(expected, rel=0.01)
+
+
+def test_frame_line_border_finds_a_rebate_dimmer_than_the_bed() -> None:
+    """A camera scan's clear rebate reads well under the bed; the frame line still marks it."""
+    h, w = 700, 1050
+    lum = np.full((h, w), 0.79, dtype=np.float32)  # rebate across the film box
+    ys, xs = np.mgrid[0:h, 0:w]
+    picture = 0.45 + 0.1 * np.sin(xs / 19.0) * np.cos(ys / 27.0)
+    lum[25:680, 30:1020] = picture[25:680, 30:1020]
+    top, bottom, left, right = frame_line_border(lum, (0, h, 0, w))
+    assert top == pytest.approx(25 / h, abs=3 / h)
+    assert bottom == pytest.approx(20 / h, abs=3 / h)
+    assert left == pytest.approx(30 / w, abs=3 / w)
+    assert right == pytest.approx(30 / w, abs=3 / w)
+
+
+def test_frame_line_border_abstains_where_the_picture_runs_to_the_edge() -> None:
+    h, w = 700, 1050
+    ys, xs = np.mgrid[0:h, 0:w]
+    lum = (0.45 + 0.1 * np.sin(xs / 19.0) * np.cos(ys / 27.0)).astype(np.float32)
+    assert all(np.isnan(v) for v in frame_line_border(lum, (0, h, 0, w)))
+
+
+def test_frame_line_fits_reads_a_leaning_left_edge() -> None:
+    """A left frame line that leans 8 px over the frame: its fit gives the slope and the deeper
+    end, so a straight crop can clear the whole wedge of rebate."""
+    h, w = 700, 1050
+    lum = np.full((h, w), 0.79, dtype=np.float32)
+    ys, xs = np.mgrid[0:h, 0:w]
+    picture = 0.45 + 0.1 * np.sin(xs / 19.0) * np.cos(ys / 27.0)
+    edge = 40 - 8 * ys / h  # 40 px at the top, 32 at the bottom
+    inside = (xs >= edge) & (xs < 1020) & (ys >= 25) & (ys < 680)
+    lum[inside] = picture[inside]
+    top, bottom, left, right = frame_line_fits(lum, (0, h, 0, w))
+    assert left is not None
+    slope, start = left
+    assert slope == pytest.approx(-8 / h, abs=0.003)
+    assert start == pytest.approx(40, abs=2)
+    assert right is not None and right[0] == pytest.approx(0.0, abs=0.003)

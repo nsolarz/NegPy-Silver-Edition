@@ -899,13 +899,22 @@ def resolve_autocrop_rect(
         return None
     if require_film_box and _detect_film_bounds(_normalize_detection_input(tmp, AUTOCROP_DETECT_RES)[0]) is None:
         return None
+    if geometry.autocrop_mode == AutocropMode.IMAGE:
+        # The same crop Crop All Frames gives this frame: holder, rebate and frame lines read alike.
+        from negpy.features.geometry.batch_autocrop import single_frame_crop
+
+        rect = single_frame_crop(tmp, rebate_trim=geometry.autocrop_rebate_trim)
+        if rect is not None:
+            return rect
     y1, y2, x1, x2 = get_autocrop_coords(
         tmp,
         offset_px=0,
         # The margin is in detection pixels, so it scales by the detection buffer's own
         # size, not the source's.
         scale_factor=max(rh, rw) / float(preview_size),
-        target_ratio_str=geometry.autocrop_ratio,
+        # Auto Crop takes its shape from the picture: the standard ratio nearest it. The Crop
+        # card's Ratio shapes a crop drawn by hand.
+        target_ratio_str=AspectRatio.FREE,
         mode=geometry.autocrop_mode,
         rebate_trim=geometry.autocrop_rebate_trim,
     )

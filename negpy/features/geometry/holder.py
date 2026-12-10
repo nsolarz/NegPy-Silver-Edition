@@ -208,6 +208,33 @@ def frame_line_border(lum: np.ndarray, roi: ROI) -> tuple[float, ...]:
     return tuple(out)
 
 
+def frame_line_fits(lum: np.ndarray, roi: ROI) -> tuple[tuple[float, float] | None, ...]:
+    """Per side (top, bottom, left, right), the picture's frame line inside the film box *roi*
+    as (slope, depth at the side's start): depth in pixels inward from that box edge, along the
+    side in pixels from the box's top or left. None where no straight frame line runs along
+    most of the side. A lean the crop keeps shows as a slope here."""
+    y1, y2, x1, x2 = (int(v) for v in roi)
+    sub = np.asarray(lum[y1:y2, x1:x2], dtype=np.float32)
+    h, w = sub.shape[:2]
+    if h < 40 or w < 40:
+        return (None,) * len(_SIDES)
+    holder = sub < (holder_level(lum) or HOLDER_LEVEL)
+    bands = _side_bands(sub, holder, max(8, int(h * _SEARCH_BAND)), max(8, int(w * _SEARCH_BAND)))
+    out: list[tuple[float, float] | None] = []
+    for side in _SIDES:
+        band, mask, span, _extent, _sign = bands[side]
+        xs, ys = _edge_points(band, mask)
+        fit = _robust_line(xs, ys, span, max(_INLIER_PX, span * _BOW_SHARE))
+        if fit is None:
+            out.append(None)
+            continue
+        slope = fit[0]
+        line = np.median(ys - slope * xs)
+        near = np.abs(ys - (line + slope * xs)) <= max(_INLIER_PX, span * _BOW_SHARE)
+        out.append((slope, float(np.median(ys[near] - slope * xs[near]))))
+    return tuple(out)
+
+
 # A pixel within this of the clear base's level reads as base: the rebate is one flat plateau,
 # and a negative's picture never reads brighter than its own base.
 _BASE_TOL = 0.035

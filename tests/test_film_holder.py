@@ -11,6 +11,7 @@ from negpy.features.geometry.batch_autocrop import detect_crop_candidate, resolv
 from negpy.features.geometry.holder import (
     border_holder,
     frame_line_border,
+    frame_line_fits,
     holder_level,
     holder_opening,
     peel_holder,
@@ -189,3 +190,21 @@ def test_frame_line_border_abstains_where_the_picture_runs_to_the_edge() -> None
     ys, xs = np.mgrid[0:h, 0:w]
     lum = (0.45 + 0.1 * np.sin(xs / 19.0) * np.cos(ys / 27.0)).astype(np.float32)
     assert all(np.isnan(v) for v in frame_line_border(lum, (0, h, 0, w)))
+
+
+def test_frame_line_fits_reads_a_leaning_left_edge() -> None:
+    """A left frame line that leans 8 px over the frame: its fit gives the slope and the deeper
+    end, so a straight crop can clear the whole wedge of rebate."""
+    h, w = 700, 1050
+    lum = np.full((h, w), 0.79, dtype=np.float32)
+    ys, xs = np.mgrid[0:h, 0:w]
+    picture = 0.45 + 0.1 * np.sin(xs / 19.0) * np.cos(ys / 27.0)
+    edge = 40 - 8 * ys / h  # 40 px at the top, 32 at the bottom
+    inside = (xs >= edge) & (xs < 1020) & (ys >= 25) & (ys < 680)
+    lum[inside] = picture[inside]
+    top, bottom, left, right = frame_line_fits(lum, (0, h, 0, w))
+    assert left is not None
+    slope, start = left
+    assert slope == pytest.approx(-8 / h, abs=0.003)
+    assert start == pytest.approx(40, abs=2)
+    assert right is not None and right[0] == pytest.approx(0.0, abs=0.003)

@@ -29,7 +29,7 @@ from negpy.features.geometry.logic import (
     measure_film_border,
     measure_film_edges,
 )
-from negpy.features.geometry.holder import border_holder, frame_line_border, holder_opening, peel_holder, picture_tilt, plateau_border
+from negpy.features.geometry.holder import border_holder, frame_line_border, frame_line_fits, holder_opening, peel_holder, picture_tilt, plateau_border
 from negpy.features.geometry.models import FINE_ROTATION_LIMIT, AspectRatio
 from negpy.features.geometry.skew import trusted_frame_skew
 from negpy.kernel.system.logging import get_logger
@@ -300,24 +300,58 @@ def single_frame_crop(image: ImageBuffer, rebate_trim: float = 1.0) -> tuple[flo
     return rect
 
 
+# A frame line read more than this share of the box away from the crop line is some other edge
+# in the picture, not the line the crop sits on.
+_LINE_NEAR_CROP = 0.02
+# Film leans in its holder by well under a degree; a steeper straight edge is the picture's own.
+_MAX_LINE_SLOPE = 0.015
+
+
 def _clear_tilt_wedges(
     rect: tuple[float, float, float, float], image: ImageBuffer, evidence: CropEvidence
 ) -> tuple[float, float, float, float]:
     """A frame Auto Crop does not straighten leans inside the crop, and its border, measured to
     the middle of each leaning edge, leaves a wedge of rebate at one end of every side. Each side
-    moves in by half of what its edge drops along the crop, then the ratio is set again."""
-    tilt = picture_tilt(_detection_luma(image), evidence.roi)
-    if tilt is None or abs(tilt) < 0.05:
-        return rect
+    moves in by half of what the picture's tilt drops along it, and further where its own frame
+    line, read near the crop line, still reaches past it at its deeper end. Then the ratio is set
+    again."""
+    lum = _detection_luma(image)
+    roi = evidence.roi
     h, w = evidence.canvas_shape
     y1, y2, x1, x2 = _pixel_roi(rect, (h, w))
-    slope = abs(math.tan(math.radians(tilt)))
+    ry1, ry2, rx1, rx2 = (int(v) for v in roi)
+    tilt = picture_tilt(lum, roi)
+    slope = abs(math.tan(math.radians(tilt))) if tilt is not None and abs(tilt) >= 0.05 else 0.0
     dy = int(math.ceil(0.5 * (x2 - x1) * slope))
     dx = int(math.ceil(0.5 * (y2 - y1) * slope))
-    roi = (y1 + dy, y2 - dy, x1 + dx, x2 - dx)
-    if roi[1] - roi[0] < 8 or roi[3] - roi[2] < 8:
+    fits = dict(zip(("top", "bottom", "left", "right"), frame_line_fits(lum, roi), strict=True))
+
+    def need(side: str, inset: int, span: tuple[int, int], edge: int, extent: int) -> int:
+        """Pixels inward from the box edge the crop line must sit on *side*."""
+        fit = fits[side]
+        if fit is None:
+            return inset
+        line_slope, start = fit
+        if abs(line_slope) > _MAX_LINE_SLOPE:
+            return inset
+        ends = [start + line_slope * a for a in span]
+        if abs(0.5 * (ends[0] + ends[1]) - edge) > extent * _LINE_NEAR_CROP:
+            return inset
+        return max(inset, int(math.ceil(max(ends))) + 1)
+
+    bw, bh = rx2 - rx1, ry2 - ry1
+    cols, rows = (x1 - rx1, x2 - rx1), (y1 - ry1, y2 - ry1)
+    top = need("top", y1 - ry1 + dy, cols, y1 - ry1, bh)
+    bottom = need("bottom", ry2 - y2 + dy, cols, ry2 - y2, bh)
+    left = need("left", x1 - rx1 + dx, rows, x1 - rx1, bw)
+    right = need("right", rx2 - x2 + dx, rows, rx2 - x2, bw)
+    box = (ry1 + top, ry2 - bottom, rx1 + left, rx2 - right)
+    if box == (y1, y2, x1, x2):
         return rect
-    y1, y2, x1, x2 = _apply_target_ratio(roi, (h, w), evidence.target_ratio)
+    box = (max(box[0], y1), min(box[1], y2), max(box[2], x1), min(box[3], x2))
+    if box[1] - box[0] < 8 or box[3] - box[2] < 8:
+        return rect
+    y1, y2, x1, x2 = _apply_target_ratio(box, (h, w), evidence.target_ratio)
     return (x1 / w, y1 / h, x2 / w, y2 / h)
 
 
